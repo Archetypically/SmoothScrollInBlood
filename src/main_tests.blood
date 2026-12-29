@@ -39,5 +39,7 @@ test "CLI loads config file via --config" {
         assert decoded.step_size == 240
         assert decoded.curve == .QuintOut
         assert !decoded.smooth_horizontal
+        assert decoded.pass_ctrl_wheel
+        assert !decoded.pass_shift_wheel
     }
 }

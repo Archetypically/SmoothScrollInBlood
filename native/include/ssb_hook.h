@@ -16,6 +16,9 @@ extern "C" {
 
 /* RawWheelEvent.flags bits. */
 #define SSB_FLAG_INJECTED 1u
+#define SSB_FLAG_CTRL     2u
+#define SSB_FLAG_SHIFT    4u
+#define SSB_FLAG_ALT      8u
 
 /* Action codes returned by on_wheel callback. */
 #define SSB_ACTION_PASS             0

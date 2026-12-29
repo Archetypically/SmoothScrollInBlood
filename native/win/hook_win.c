@@ -182,6 +182,28 @@ static void ssb_log_flush(void) {
     ssb_log_flush_to(stdout);
 }
 
+static uint32_t ssb_modifier_flags_from_key_states(SHORT ctrl, SHORT shift, SHORT alt) {
+    uint32_t flags = 0u;
+    if (((uint16_t)ctrl & 0x8000u) != 0u) {
+        flags |= SSB_FLAG_CTRL;
+    }
+    if (((uint16_t)shift & 0x8000u) != 0u) {
+        flags |= SSB_FLAG_SHIFT;
+    }
+    if (((uint16_t)alt & 0x8000u) != 0u) {
+        flags |= SSB_FLAG_ALT;
+    }
+    return flags;
+}
+
+static uint32_t ssb_query_modifier_flags(void) {
+    return ssb_modifier_flags_from_key_states(
+        GetKeyState(VK_CONTROL),
+        GetKeyState(VK_SHIFT),
+        GetKeyState(VK_MENU)
+    );
+}
+
 static LRESULT CALLBACK ssb_mouse_proc(int nCode, WPARAM wParam, LPARAM lParam) {
     if (nCode == HC_ACTION && (wParam == WM_MOUSEWHEEL || wParam == WM_MOUSEHWHEEL)) {
         const MSLLHOOKSTRUCT *ms = (const MSLLHOOKSTRUCT *)lParam;
@@ -205,7 +227,7 @@ static LRESULT CALLBACK ssb_mouse_proc(int nCode, WPARAM wParam, LPARAM lParam) 
             ev.horizontal = (wParam == WM_MOUSEHWHEEL) ? 1u : 0u;
             ev.x = (int32_t)ms->pt.x;
             ev.y = (int32_t)ms->pt.y;
-            ev.flags = injected ? SSB_FLAG_INJECTED : 0u;
+            ev.flags = (injected ? SSB_FLAG_INJECTED : 0u) | ssb_query_modifier_flags();
             ev.pid = (uint32_t)pid;
             ev.extra_info = (uint64_t)ms->dwExtraInfo;
             ev.time_us = ssb_now_us();

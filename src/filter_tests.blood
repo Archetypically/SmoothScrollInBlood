@@ -35,3 +35,37 @@ test "classify_wheel handles self-injection, fine deltas, horizontal disable, an
     let smooth_fine = Config { pass_fine_deltas: false, ..Config.default() }
     assert classify_wheel(15, 0u32, 0u64, false, "notepad.exe", smooth_fine) == .Capture
 }
+
+test "classify_wheel handles Ctrl, Shift, and Alt modifier flags before fine-delta and exclusion checks" {
+    assert FLAG_INJECTED == 1u32
+    assert FLAG_CTRL == 2u32
+    assert FLAG_SHIFT == 4u32
+    assert FLAG_ALT == 8u32
+
+    let cfg = Config.default()
+    assert classify_wheel(120, FLAG_CTRL, 0u64, false, "notepad.exe", cfg) == .PassModifier
+    assert classify_wheel(120, FLAG_CTRL, 0u64, true, "notepad.exe", cfg) == .PassModifier
+    assert classify_wheel(15, FLAG_CTRL, 0u64, false, "notepad.exe", cfg) == .PassModifier
+    assert classify_wheel(120, FLAG_CTRL, 0u64, false, "chrome.exe", cfg) == .PassModifier
+    assert classify_wheel(120, FLAG_CTRL | FLAG_SHIFT, 0u64, false, "notepad.exe", cfg) == .PassModifier
+    assert classify_wheel(120, FLAG_CTRL | FLAG_ALT, 0u64, false, "notepad.exe", cfg) == .PassModifier
+    assert classify_wheel(120, FLAG_INJECTED | FLAG_CTRL, 999u64, false, "notepad.exe", cfg) == .PassModifier
+    assert classify_wheel(120, FLAG_INJECTED | FLAG_CTRL, INJECT_TAG, false, "notepad.exe", cfg) == .PassSelfInjected
+    assert classify_wheel(0, FLAG_CTRL, 0u64, false, "notepad.exe", cfg) == .PassZeroDelta
+    assert classify_wheel(120, FLAG_SHIFT, 0u64, false, "notepad.exe", cfg) == .Capture
+    assert classify_wheel(120, FLAG_ALT, 0u64, false, "notepad.exe", cfg) == .Capture
+
+    let no_h = Config { smooth_horizontal: false, ..Config.default() }
+    assert classify_wheel(120, FLAG_CTRL, 0u64, true, "notepad.exe", no_h) == .PassHorizontalDisabled
+
+    let pass_shift = Config { pass_shift_wheel: true, ..Config.default() }
+    assert classify_wheel(120, FLAG_SHIFT, 0u64, false, "notepad.exe", pass_shift) == .PassModifier
+    assert classify_wheel(15, FLAG_SHIFT, 0u64, false, "notepad.exe", pass_shift) == .PassModifier
+    assert classify_wheel(120, FLAG_SHIFT, 0u64, false, "chrome.exe", pass_shift) == .PassModifier
+    assert classify_wheel(120, FLAG_ALT, 0u64, false, "notepad.exe", pass_shift) == .Capture
+
+    let smooth_ctrl = Config { pass_ctrl_wheel: false, ..Config.default() }
+    assert classify_wheel(120, FLAG_CTRL, 0u64, false, "notepad.exe", smooth_ctrl) == .Capture
+    assert classify_wheel(15, FLAG_CTRL, 0u64, false, "notepad.exe", smooth_ctrl) == .PassFineDelta
+    assert classify_wheel(120, FLAG_CTRL, 0u64, false, "chrome.exe", smooth_ctrl) == .PassExcludedApp
+}

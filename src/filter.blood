@@ -1,4 +1,4 @@
-/// Wheel event classification: self-injection guard, fine-delta pass-through, and app exclusions.
+/// Wheel event classification: self-injection guard, modifier pass-through, fine-delta pass-through, and app exclusions.
 namespace smoothscroll
 
 /// Standard Windows mouse-wheel notch unit (`WHEEL_DELTA`).
@@ -7,8 +7,11 @@ pub const WHEEL_DELTA: i32 = 120
 /// Matches `SSB_INJECT_TAG` ("SSBWHL01") in `native/include/ssb_hook.h`.
 pub const INJECT_TAG: u64 = 0x5353_4257_484C_3031u64
 
-/// Matches `SSB_FLAG_INJECTED` in `native/include/ssb_hook.h`.
+/// Matches `SSB_FLAG_*` bits in `native/include/ssb_hook.h`.
 pub const FLAG_INJECTED: u32 = 1u32
+pub const FLAG_CTRL: u32 = 2u32
+pub const FLAG_SHIFT: u32 = 4u32
+pub const FLAG_ALT: u32 = 8u32
 
 /// Classification outcome for an incoming raw wheel event.
 @derive(Copy, Eq, Show)
@@ -16,6 +19,7 @@ pub enum WheelDecision {
     PassSelfInjected,
     PassZeroDelta,
     PassHorizontalDisabled,
+    PassModifier,
     PassFineDelta,
     PassExcludedApp,
     Capture,
@@ -82,6 +86,12 @@ pub fn classify_wheel(
     }
     if horizontal && !cfg.smooth_horizontal {
         return .PassHorizontalDisabled
+    }
+    if cfg.pass_ctrl_wheel && (flags & FLAG_CTRL) != 0u32 {
+        return .PassModifier
+    }
+    if cfg.pass_shift_wheel && (flags & FLAG_SHIFT) != 0u32 {
+        return .PassModifier
     }
     if cfg.pass_fine_deltas && is_fine_delta(delta) {
         return .PassFineDelta

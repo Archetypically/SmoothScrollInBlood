@@ -29,6 +29,8 @@ pub struct Config {
     pub curve: EasingCurve = .CubicOut
     pub smooth_horizontal: bool = true
     pub pass_fine_deltas: bool = true
+    pub pass_ctrl_wheel: bool = true
+    pub pass_shift_wheel: bool = false
     pub reverse_cancels: bool = true
     pub excluded_apps: Vec<str> = []
 }
@@ -60,6 +62,8 @@ pub fn Config.default() -> Config {
         curve: .CubicOut,
         smooth_horizontal: true,
         pass_fine_deltas: true,
+        pass_ctrl_wheel: true,
+        pass_shift_wheel: false,
         reverse_cancels: true,
         excluded_apps: default_excluded_apps(),
     }
@@ -74,6 +78,8 @@ pub fn Config.sanitized(c: Config) -> Config {
         curve: c.curve,
         smooth_horizontal: c.smooth_horizontal,
         pass_fine_deltas: c.pass_fine_deltas,
+        pass_ctrl_wheel: c.pass_ctrl_wheel,
+        pass_shift_wheel: c.pass_shift_wheel,
         reverse_cancels: c.reverse_cancels,
         excluded_apps: c.excluded_apps.clone(),
     }
@@ -99,6 +105,8 @@ priv struct ConfigWire {
     curve: EasingCurve = .CubicOut
     smooth_horizontal: bool = true
     pass_fine_deltas: bool = true
+    pass_ctrl_wheel: bool = true
+    pass_shift_wheel: bool = false
     reverse_cancels: bool = true
     excluded_apps: Option<Vec<str>> = .None
 }
@@ -117,6 +125,8 @@ pub fn Config.from_json(text: str) -> Config fails { std.json.Bad } {
         curve: w.curve,
         smooth_horizontal: w.smooth_horizontal,
         pass_fine_deltas: w.pass_fine_deltas,
+        pass_ctrl_wheel: w.pass_ctrl_wheel,
+        pass_shift_wheel: w.pass_shift_wheel,
         reverse_cancels: w.reverse_cancels,
         excluded_apps: excluded,
     })
