@@ -136,3 +136,8 @@ pub fn Config.from_json(text: str) -> Config fails { std.json.Bad } {
 pub fn Config.to_json(c: Config) -> str {
     std.json.encode(c)
 }
+
+/// Encodes `Config` as human-readable indented JSON text.
+pub fn Config.to_pretty_json(c: Config) -> str {
+    std.json.encode_pretty(c)
+}

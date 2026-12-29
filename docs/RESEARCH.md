@@ -76,7 +76,7 @@ Verified against `anomalyco/blood` `v0.0.26` and `anomalyco/switchblade` on Dece
 ## 5. Configuration Format
 
 - JSON using Blood's built-in `std.json` (`@derive(std.Json)`): zero external dependencies, offline-friendly, strict decoding with line/column errors.
-- Default future user path on Windows: `%APPDATA%\SmoothScrollInBlood\config.json` (currently passed via `--config PATH`).
+- Default user path: `%APPDATA%\SmoothScrollInBlood\config.json` on Windows (`$XDG_CONFIG_HOME/smoothscroll/config.json` or `$HOME/.config/smoothscroll/config.json` on POSIX); initialized on first live run and overridable via `--config PATH`.
 - `pkg/toml` is a clean optional alternative later if comment-preserving human editing is needed.
 
 ## 6. Tray & Settings UI Roadmap
