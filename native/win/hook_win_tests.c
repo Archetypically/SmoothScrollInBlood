@@ -769,7 +769,7 @@ static int32_t test_reload_cb(
     ssb_hook_context_t *ctx
 ) {
     (void)InterlockedIncrement(&g_reload_calls);
-    if (!json_ptr || json_len == 0u || json_ptr[0] != '{') {
+    if (!json_ptr || json_len == 0u || json_ptr[0] != '{' || json_ptr[json_len - 1u] != '}') {
         static const char k_msg[] = "invalid JSON payload";
         size_t copy_len = sizeof(k_msg) - 1u;
         if (err_buf && err_cap > 0u) {
