@@ -406,6 +406,44 @@ static int32_t spy_wheel_cb(
     return g_spy_action;
 }
 
+static void test_modifier_flags_capture(void) {
+    CHECK(SSB_FLAG_INJECTED == 1u);
+    CHECK(SSB_FLAG_CTRL == 2u);
+    CHECK(SSB_FLAG_SHIFT == 4u);
+    CHECK(SSB_FLAG_ALT == 8u);
+    CHECK((SSB_FLAG_INJECTED & (SSB_FLAG_CTRL | SSB_FLAG_SHIFT | SSB_FLAG_ALT)) == 0u);
+    CHECK((SSB_FLAG_CTRL & (SSB_FLAG_SHIFT | SSB_FLAG_ALT)) == 0u);
+    CHECK((SSB_FLAG_SHIFT & SSB_FLAG_ALT) == 0u);
+
+    /* Only the high bit (0x8000) indicates key-down; toggle bit 1 and positive values do not. */
+    CHECK(ssb_modifier_flags_from_key_states(0, 0, 0) == 0u);
+    CHECK(ssb_modifier_flags_from_key_states((SHORT)1, (SHORT)1, (SHORT)1) == 0u);
+    CHECK(ssb_modifier_flags_from_key_states((SHORT)INT16_MAX, (SHORT)INT16_MAX, (SHORT)INT16_MAX) == 0u);
+
+    CHECK(ssb_modifier_flags_from_key_states((SHORT)INT16_MIN, 0, 0) == SSB_FLAG_CTRL);
+    CHECK(ssb_modifier_flags_from_key_states(0, (SHORT)(INT16_MIN + 1), 0) == SSB_FLAG_SHIFT);
+    CHECK(ssb_modifier_flags_from_key_states(0, 0, (SHORT)-1) == SSB_FLAG_ALT);
+    CHECK(
+        ssb_modifier_flags_from_key_states((SHORT)INT16_MIN, (SHORT)-1, 0)
+        == (SSB_FLAG_CTRL | SSB_FLAG_SHIFT)
+    );
+    CHECK(
+        ssb_modifier_flags_from_key_states((SHORT)-1, (SHORT)1, (SHORT)INT16_MIN)
+        == (SSB_FLAG_CTRL | SSB_FLAG_ALT)
+    );
+    CHECK(
+        ssb_modifier_flags_from_key_states((SHORT)INT16_MAX, (SHORT)INT16_MIN, (SHORT)(INT16_MIN + 1))
+        == (SSB_FLAG_SHIFT | SSB_FLAG_ALT)
+    );
+    CHECK(
+        ssb_modifier_flags_from_key_states((SHORT)-1, (SHORT)INT16_MIN, (SHORT)(INT16_MIN + 1))
+        == (SSB_FLAG_CTRL | SSB_FLAG_SHIFT | SSB_FLAG_ALT)
+    );
+
+    uint32_t live_mods = ssb_query_modifier_flags();
+    CHECK((live_mods & ~(SSB_FLAG_CTRL | SSB_FLAG_SHIFT | SSB_FLAG_ALT)) == 0u);
+}
+
 static void test_mouse_proc_inject_fast_path_and_dispatch(void) {
     ssb_hook_context_t ctx;
     memset(&ctx, 0, sizeof(ctx));
@@ -450,12 +488,13 @@ static void test_mouse_proc_inject_fast_path_and_dispatch(void) {
     ms.flags = LLMHF_INJECTED;
     ms.dwExtraInfo = (ULONG_PTR)(SSB_INJECT_TAG ^ UINT64_C(1));
 
+    uint32_t expected_mods = ssb_query_modifier_flags();
     lr = ssb_mouse_proc(HC_ACTION, WM_MOUSEWHEEL, (LPARAM)&ms);
     CHECK_MSG(lr == 0, "lr=%lld", (long long)lr);
     CHECK_MSG(g_spy_calls == 1, "calls=%d", g_spy_calls);
     CHECK_MSG(g_spy_last_ev.delta == -120, "delta=%" PRId32, g_spy_last_ev.delta);
     CHECK(g_spy_last_ev.horizontal == 0u);
-    CHECK(g_spy_last_ev.flags == SSB_FLAG_INJECTED);
+    CHECK(g_spy_last_ev.flags == (SSB_FLAG_INJECTED | expected_mods));
     CHECK(g_spy_last_ev.extra_info == (SSB_INJECT_TAG ^ UINT64_C(1)));
     CHECK(g_spy_last_ev.x == -32000 && g_spy_last_ev.y == -32000);
     CHECK(!t_need_tick);
@@ -467,12 +506,13 @@ static void test_mouse_proc_inject_fast_path_and_dispatch(void) {
     ms.flags = 0u;
     ms.dwExtraInfo = (ULONG_PTR)SSB_INJECT_TAG;
 
+    expected_mods = ssb_query_modifier_flags();
     lr = ssb_mouse_proc(HC_ACTION, WM_MOUSEHWHEEL, (LPARAM)&ms);
     CHECK_MSG(lr == 1, "lr=%lld", (long long)lr);
     CHECK_MSG(g_spy_calls == 2, "calls=%d", g_spy_calls);
     CHECK_MSG(g_spy_last_ev.delta == 120, "delta=%" PRId32, g_spy_last_ev.delta);
     CHECK(g_spy_last_ev.horizontal == 1u);
-    CHECK(g_spy_last_ev.flags == 0u);
+    CHECK(g_spy_last_ev.flags == expected_mods);
     CHECK(t_need_tick);
     CHECK_MSG(t_log_head == 2u, "log_head=%" PRIu32, t_log_head);
 
@@ -653,6 +693,7 @@ int main(void) {
     test_now_us_monotonic_and_non_overflow();
     test_proc_cache_hit_ttl_and_eviction();
     test_log_ring_push_drop_and_flush_order();
+    test_modifier_flags_capture();
     test_mouse_proc_inject_fast_path_and_dispatch();
     test_hook_run_and_concurrent_stop_lifecycle();
 
@@ -660,6 +701,6 @@ int main(void) {
         fprintf(stderr, "hook_win_tests: %d failure(s)\n", g_failures);
         return 1;
     }
-    fprintf(stdout, "hook_win_tests: all 5 suites passed\n");
+    fprintf(stdout, "hook_win_tests: all 6 suites passed\n");
     return 0;
 }

@@ -8,6 +8,8 @@ test "default config has sensible values and default browser/editor exclusions" 
     assert cfg.curve == .CubicOut
     assert cfg.smooth_horizontal
     assert cfg.pass_fine_deltas
+    assert cfg.pass_ctrl_wheel
+    assert !cfg.pass_shift_wheel
     assert cfg.reverse_cancels
     assert cfg.excluded_apps.contains("chrome.exe")
     assert cfg.excluded_apps.contains("firefox.exe")
@@ -48,8 +50,29 @@ test "partial JSON preserves default excluded_apps while explicit empty list cle
     assert partial.step_size == 150
     assert partial.animation_ms == 200u32
     assert partial.tick_hz == DEFAULT_TICK_HZ
+    assert partial.pass_ctrl_wheel
+    assert !partial.pass_shift_wheel
     assert partial.excluded_apps == default_excluded_apps()
 
     let cleared = Config.from_json("{\"excluded_apps\":[]}")?
     assert cleared.excluded_apps.is_empty()
+}
+
+test "config decodes and round-trips modifier pass-through flags" {
+    let partial = Config.from_json("{}")?
+    assert partial.pass_ctrl_wheel
+    assert !partial.pass_shift_wheel
+
+    let overridden = Config.from_json("{\"pass_ctrl_wheel\":false,\"pass_shift_wheel\":true}")?
+    assert !overridden.pass_ctrl_wheel
+    assert overridden.pass_shift_wheel
+    assert overridden.step_size == DEFAULT_STEP_SIZE
+    assert overridden.excluded_apps == default_excluded_apps()
+
+    let round_tripped = Config.from_json(Config.to_json(overridden))?
+    assert round_tripped == overridden
+
+    let sanitized = Config.sanitized(overridden)
+    assert !sanitized.pass_ctrl_wheel
+    assert sanitized.pass_shift_wheel
 }

@@ -121,3 +121,121 @@ test "C-to-Blood callback trampoline eases Smooth mode across multiple ticks" {
         assert h_sum == 0
     }
 }
+
+test "C-to-Blood callback trampoline passes modifier-key wheel events through untouched" {
+    provide { NativeHook } {
+        let eng = ScrollEngine.new(.Smooth, Config.default())
+        let .Ok(handle) = std.hot.try_box_new<ScrollEngine>(move eng) else {
+            assert false
+            return
+        }
+        defer { let _ = std.hot.try_box_drop<ScrollEngine>(handle) }
+
+        let events: Vec<RawWheelEvent> = [
+            make_event(120, 0u32, 0u32, 0u64, 0u64),
+            make_event(120, 0u32, FLAG_CTRL, 0u64, 0u64),
+            make_event(120, 0u32, FLAG_SHIFT, 0u64, 0u64),
+            make_event(120, 0u32, FLAG_ALT, 0u64, 0u64),
+            make_event(120, 0u32, FLAG_CTRL | FLAG_SHIFT, 0u64, 0u64),
+        ]
+        let procs = "notepad.exe\nnotepad.exe\nnotepad.exe\nnotepad.exe\nnotepad.exe"
+        let ticks: Vec<u64> = []
+        for i in 1..=25u64 {
+            ticks.push(i * 8000u64)
+        }
+        let actions: Vec<i32> = [0, 0, 0, 0, 0]
+        let ctx = HookContext {
+            state_handle: handle,
+            emit_vertical: 0,
+            emit_horizontal: 0,
+            log_events: 0u32,
+            reserved: 0u32,
+        }
+        let v_sum = 0
+        let h_sum = 0
+
+        let active = NativeHook.run_scripted(
+            events,
+            std.bytes.of_str(procs),
+            ticks,
+            wheel_callback,
+            tick_callback,
+            mut ctx,
+            mut actions,
+            mut v_sum,
+            mut h_sum,
+        )
+        assert active > 0
+        assert actions[0] == ACTION_SWALLOW_AND_TICK
+        assert actions[1] == ACTION_PASS
+        assert actions[2] == ACTION_SWALLOW_AND_TICK
+        assert actions[3] == ACTION_SWALLOW_AND_TICK
+        assert actions[4] == ACTION_PASS
+        assert v_sum == 360
+        assert h_sum == 0
+
+        let .Some(final_eng) = std.hot.try_box_into_inner<ScrollEngine>(handle) else {
+            assert false
+            return
+        }
+        assert final_eng.seen_events == 5u64
+        assert final_eng.swallowed_events == 3u64
+        assert final_eng.passed_events == 2u64
+        assert final_eng.emitted_v_sum == 360
+
+        let custom_cfg = Config {
+            pass_ctrl_wheel: false,
+            pass_shift_wheel: true,
+            ..Config.default()
+        }
+        let eng2 = ScrollEngine.new(.Smooth, custom_cfg)
+        let .Ok(handle2) = std.hot.try_box_new<ScrollEngine>(move eng2) else {
+            assert false
+            return
+        }
+        defer { let _ = std.hot.try_box_drop<ScrollEngine>(handle2) }
+
+        let events2: Vec<RawWheelEvent> = [
+            make_event(120, 0u32, FLAG_CTRL, 0u64, 0u64),
+            make_event(120, 0u32, FLAG_SHIFT, 0u64, 0u64),
+            make_event(120, 0u32, FLAG_ALT, 0u64, 0u64),
+        ]
+        let procs2 = "notepad.exe\nnotepad.exe\nnotepad.exe"
+        let actions2: Vec<i32> = [0, 0, 0]
+        let ctx2 = HookContext {
+            state_handle: handle2,
+            emit_vertical: 0,
+            emit_horizontal: 0,
+            log_events: 0u32,
+            reserved: 0u32,
+        }
+        let v_sum2 = 0
+        let h_sum2 = 0
+
+        let active2 = NativeHook.run_scripted(
+            events2,
+            std.bytes.of_str(procs2),
+            ticks,
+            wheel_callback,
+            tick_callback,
+            mut ctx2,
+            mut actions2,
+            mut v_sum2,
+            mut h_sum2,
+        )
+        assert active2 > 0
+        assert actions2[0] == ACTION_SWALLOW_AND_TICK
+        assert actions2[1] == ACTION_PASS
+        assert actions2[2] == ACTION_SWALLOW_AND_TICK
+        assert v_sum2 == 240
+        assert h_sum2 == 0
+
+        let .Some(final_eng2) = std.hot.try_box_into_inner<ScrollEngine>(handle2) else {
+            assert false
+            return
+        }
+        assert final_eng2.seen_events == 3u64
+        assert final_eng2.swallowed_events == 2u64
+        assert final_eng2.passed_events == 1u64
+    }
+}
