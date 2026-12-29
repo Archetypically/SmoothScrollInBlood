@@ -1,0 +1,105 @@
+#ifndef SSB_HOOK_H
+#define SSB_HOOK_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* ASCII "SSBWHL01" tag written into MOUSEINPUT.dwExtraInfo to detect self-injected events. */
+#define SSB_INJECT_TAG UINT64_C(0x53534257484C3031)
+
+/* Standard Windows wheel notch delta. */
+#define SSB_WHEEL_DELTA 120
+
+/* RawWheelEvent.flags bits. */
+#define SSB_FLAG_INJECTED 1u
+
+/* Action codes returned by on_wheel callback. */
+#define SSB_ACTION_PASS             0
+#define SSB_ACTION_SWALLOW          1
+#define SSB_ACTION_SWALLOW_AND_TICK 2
+
+/* Return codes from on_tick callback. */
+#define SSB_TICK_IDLE 0
+#define SSB_TICK_WAIT 1
+#define SSB_TICK_NOW  2
+
+/* Return codes from ssb_hook_run / ssb_send_wheel. */
+#define SSB_OK              0
+#define SSB_ERR_UNSUPPORTED 1
+#define SSB_ERR_HOOK        2
+#define SSB_ERR_TIMER       3
+#define SSB_ERR_SEND_INPUT  4
+#define SSB_ERR_BUSY        5
+
+/* Matches Blood @repr(C) RawWheelEvent (40 bytes, no padding). */
+typedef struct {
+    int32_t  delta;
+    uint32_t horizontal;
+    int32_t  x;
+    int32_t  y;
+    uint32_t flags;
+    uint32_t pid;
+    uint64_t extra_info;
+    uint64_t time_us;
+} ssb_raw_wheel_event_t;
+
+/* Matches Blood @repr(C) HookContext (24 bytes, explicit reserved field).
+ * Strictly call-scoped to ssb_hook_run / ssb_test_run_scripted. */
+typedef struct {
+    uint64_t state_handle;
+    int32_t  emit_vertical;
+    int32_t  emit_horizontal;
+    uint32_t log_events;
+    uint32_t reserved;
+} ssb_hook_context_t;
+
+typedef int32_t (*ssb_wheel_cb_t)(
+    const ssb_raw_wheel_event_t *ev,
+    const uint8_t *proc_ptr,
+    size_t proc_len,
+    ssb_hook_context_t *ctx
+);
+
+typedef int32_t (*ssb_tick_cb_t)(
+    uint64_t now_us,
+    ssb_hook_context_t *ctx
+);
+
+uint32_t ssb_is_supported(void);
+
+int32_t ssb_hook_run(
+    ssb_wheel_cb_t on_wheel,
+    ssb_tick_cb_t on_tick,
+    ssb_hook_context_t *ctx,
+    uint32_t tick_interval_us
+);
+
+void ssb_hook_stop(void);
+
+int32_t ssb_send_wheel(int32_t delta, uint32_t horizontal);
+
+int32_t ssb_test_run_scripted(
+    const ssb_raw_wheel_event_t *events,
+    size_t event_count,
+    const uint8_t *proc_names,
+    size_t proc_names_len,
+    const uint64_t *tick_times_us,
+    size_t tick_count,
+    ssb_wheel_cb_t on_wheel,
+    ssb_tick_cb_t on_tick,
+    ssb_hook_context_t *ctx,
+    int32_t *out_actions,
+    size_t out_actions_len,
+    int32_t *out_v_sum,
+    int32_t *out_h_sum
+);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

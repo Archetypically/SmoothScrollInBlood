@@ -1,0 +1,164 @@
+/// Pure scroll engine driving Spikes 1 (Observe), 2 (Reemit), and 3 (Smooth).
+namespace smoothscroll
+
+/// Operating mode corresponding to the three spikes in `docs/IDEA.md`.
+@derive(Copy, Eq, Show)
+pub enum SpikeMode {
+    Observe,
+    Reemit,
+    Smooth,
+}
+
+/// Action codes matching `SSB_ACTION_*` in `native/include/ssb_hook.h`.
+pub const ACTION_PASS: i32 = 0
+pub const ACTION_SWALLOW: i32 = 1
+pub const ACTION_SWALLOW_AND_TICK: i32 = 2
+
+/// Tick return codes matching `SSB_TICK_*` in `native/include/ssb_hook.h`.
+pub const TICK_IDLE: i32 = 0
+pub const TICK_WAIT: i32 = 1
+pub const TICK_NOW: i32 = 2
+
+/// One tick's output written into `HookContext` for C-side `SendInput`.
+@derive(Copy, Eq, Show)
+pub struct TickOutput {
+    pub emit_vertical: i32
+    pub emit_horizontal: i32
+    pub status: i32
+}
+
+/// Stateful scroll engine stored inside `std.hot` behind `HookContext.state_handle`.
+pub struct ScrollEngine {
+    pub mode: SpikeMode
+    pub config: Config
+    pub queue: ScrollQueue
+    pub pending_v: Vec<i32>
+    pub pending_h: Vec<i32>
+    pub seen_events: u64
+    pub passed_events: u64
+    pub swallowed_events: u64
+    pub emitted_v_sum: i64
+    pub emitted_h_sum: i64
+}
+
+pub fn ScrollEngine.new(mode: SpikeMode, config: Config) -> ScrollEngine {
+    ScrollEngine {
+        mode,
+        config: Config.sanitized(config),
+        queue: ScrollQueue.new(),
+        pending_v: [],
+        pending_h: [],
+        seen_events: 0u64,
+        passed_events: 0u64,
+        swallowed_events: 0u64,
+        emitted_v_sum: 0,
+        emitted_h_sum: 0,
+    }
+}
+
+/// Converts a raw notch delta (in 120-unit increments) using `config.step_size`.
+pub fn scaled_delta(raw_delta: i32, step_size: i32) -> i64 {
+    let scaled = (raw_delta.to_f64() * step_size.to_f64()) / WHEEL_DELTA.to_f64()
+    std.f64.round(scaled).to_i64()
+}
+
+/// Handles one incoming wheel event and returns an `SSB_ACTION_*` code.
+pub fn ScrollEngine.on_wheel(
+    mut e: ScrollEngine,
+    delta: i32,
+    horizontal: bool,
+    flags: u32,
+    extra_info: u64,
+    time_us: u64,
+    proc_name: str,
+) -> i32 {
+    e.seen_events += 1u64
+    let decision = classify_wheel(delta, flags, extra_info, horizontal, proc_name, e.config)
+
+    match e.mode {
+        .Observe => {
+            e.passed_events += 1u64
+            ACTION_PASS
+        }
+        .Reemit => {
+            if decision is .Capture {
+                e.swallowed_events += 1u64
+                if horizontal {
+                    e.pending_h.push(delta)
+                } else {
+                    e.pending_v.push(delta)
+                }
+                ACTION_SWALLOW_AND_TICK
+            } else {
+                e.passed_events += 1u64
+                ACTION_PASS
+            }
+        }
+        .Smooth => {
+            if decision is .Capture {
+                let target = scaled_delta(delta, e.config.step_size)
+                if target == 0 {
+                    e.passed_events += 1u64
+                    return ACTION_PASS
+                }
+                e.swallowed_events += 1u64
+                let axis = if horizontal { ScrollAxis.Horizontal } else { ScrollAxis.Vertical }
+                e.queue.enqueue(
+                    axis,
+                    time_us,
+                    target,
+                    e.config.animation_us(),
+                    e.config.reverse_cancels,
+                )
+                ACTION_SWALLOW_AND_TICK
+            } else {
+                e.passed_events += 1u64
+                ACTION_PASS
+            }
+        }
+    }
+}
+
+priv fn pop_front_i32(mut items: Vec<i32>) -> i32 {
+    if items.is_empty() {
+        return 0
+    }
+    let first = items[0]
+    let rest: Vec<i32> = []
+    for i in 1..items.len() {
+        rest.push(items[i])
+    }
+    items = rest
+    first
+}
+
+/// Advances the engine to `now_us` and produces the next vertical/horizontal delta pair.
+pub fn ScrollEngine.on_tick(mut e: ScrollEngine, now_us: u64) -> TickOutput {
+    match e.mode {
+        .Observe => TickOutput { emit_vertical: 0, emit_horizontal: 0, status: TICK_IDLE },
+        .Reemit => {
+            let v = pop_front_i32(mut e.pending_v)
+            let h = pop_front_i32(mut e.pending_h)
+            e.emitted_v_sum += v.to_i64()
+            e.emitted_h_sum += h.to_i64()
+            let more = !e.pending_v.is_empty() || !e.pending_h.is_empty()
+            TickOutput {
+                emit_vertical: v,
+                emit_horizontal: h,
+                status: if more { TICK_NOW } else { TICK_IDLE },
+            }
+        }
+        .Smooth => {
+            let v = e.queue.tick_vertical(now_us, e.config.curve)
+            let h = e.queue.tick_horizontal(now_us, e.config.curve)
+            e.emitted_v_sum += v.to_i64()
+            e.emitted_h_sum += h.to_i64()
+            let active = e.queue.is_active()
+            TickOutput {
+                emit_vertical: v,
+                emit_horizontal: h,
+                status: if active { TICK_WAIT } else { TICK_IDLE },
+            }
+        }
+    }
+}

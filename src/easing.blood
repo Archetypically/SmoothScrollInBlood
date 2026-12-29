@@ -1,0 +1,29 @@
+/// Normalized ease-out curves for smooth wheel animations.
+namespace smoothscroll
+
+/// Evaluates `curve` at normalized progress `t`, clamped to `[0.0, 1.0]`.
+/// Guarantees `evaluate(c, 0.0) == 0.0` and `evaluate(c, 1.0) == 1.0`.
+pub fn evaluate_easing(curve: EasingCurve, t: f64) -> f64 {
+    let x = std.f64.clamp(t, 0.0, 1.0)
+    if x <= 0.0 {
+        return 0.0
+    }
+    if x >= 1.0 {
+        return 1.0
+    }
+    match curve {
+        .CubicOut => {
+            let u = 1.0 - x
+            1.0 - u * u * u
+        }
+        .QuintOut => {
+            let u = 1.0 - x
+            let u2 = u * u
+            1.0 - u2 * u2 * u
+        }
+        .ExpoOut => {
+            let denom = 1.0 - std.f64.exp2(-10.0)
+            (1.0 - std.f64.exp2(-10.0 * x)) / denom
+        }
+    }
+}

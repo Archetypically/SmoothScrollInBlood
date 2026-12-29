@@ -1,0 +1,127 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  BLOOD_VERSION: "0.0.26"
+  BLOOD_WIN_ZIP_SHA256: "99ce754484151e748bb0a02d67c5e2889c25ba56f1b1a805a28bc4d96d3f3cbb"
+  TASK_VERSION: "3.55.0"
+  TASK_WIN_ZIP_SHA256: "f2f584bb9707daddd351c60e95f18ccee0d9215e95153364a09d78a08a9e5a4c"
+
+jobs:
+  linux:
+    name: Linux x64 (check, lint, test, build, win-ir)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install pinned Blood and Task toolchain
+        run: bash scripts/setup-env.sh
+
+      - name: Add toolchain to PATH
+        run: |
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Run full verification via Taskfile
+        run: task verify
+
+  windows:
+    name: Windows x64 (check, lint, test, build, smoke)
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Configure Git LF line endings
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git config --global core.autocrlf false
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git config --global core.eol lf
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Locate LLVM clang and lld-link
+        run: |
+          set -euo pipefail
+          llvm_bin=""
+          for dir in "/c/Program Files/LLVM/bin" "$(dirname "$(command -v clang.exe 2>/dev/null || echo /nonexistent)")"; do
+            if [ -x "$dir/clang.exe" ] && [ -x "$dir/lld-link.exe" ]; then
+              llvm_bin="$dir"
+              break
+            fi
+          done
+          if [ -z "$llvm_bin" ]; then
+            echo "::error::Could not find LLVM clang.exe and lld-link.exe on this runner."
+            exit 1
+          fi
+          printf '%s\n' "$(cygpath -w "$llvm_bin")" >> "$GITHUB_PATH"
+          printf 'BLOOD_CC=%s\n' "$(cygpath -w "$llvm_bin/clang.exe")" >> "$GITHUB_ENV"
+          "$llvm_bin/clang.exe" --version
+          "$llvm_bin/lld-link.exe" --version
+
+      - name: Install pinned Blood and Task for Windows x64
+        run: |
+          set -euo pipefail
+          tmp_u="$(cygpath -u "$RUNNER_TEMP")"
+          mkdir -p "$tmp_u/blood-dl" "$tmp_u/blood" "$tmp_u/task"
+
+          extract_zip() {
+            local zip_path="$1"
+            local out_dir="$2"
+            if command -v unzip >/dev/null 2>&1; then
+              unzip -qo "$zip_path" -d "$out_dir"
+            elif [ -x "/c/Windows/System32/tar.exe" ]; then
+              /c/Windows/System32/tar.exe -xf "$(cygpath -w "$zip_path")" -C "$(cygpath -w "$out_dir")"
+            else
+              tar -xf "$zip_path" -C "$out_dir"
+            fi
+          }
+
+          blood_zip="$tmp_u/blood-dl/blood-${BLOOD_VERSION}-windows-x86_64.zip"
+          curl -fsSL --retry 3 --retry-delay 2 \
+            "https://github.com/anomalyco/blood/releases/download/v${BLOOD_VERSION}/blood-${BLOOD_VERSION}-windows-x86_64.zip" \
+            -o "$blood_zip"
+          printf '%s  %s\n' "$BLOOD_WIN_ZIP_SHA256" "$blood_zip" | sha256sum -c -
+          extract_zip "$blood_zip" "$tmp_u/blood"
+          test -f "$tmp_u/blood/bin/blood.exe"
+          printf '%s\n' "$(cygpath -w "$tmp_u/blood/bin")" >> "$GITHUB_PATH"
+
+          task_zip="$tmp_u/blood-dl/task_windows_amd64.zip"
+          curl -fsSL --retry 3 --retry-delay 2 \
+            "https://github.com/go-task/task/releases/download/v${TASK_VERSION}/task_windows_amd64.zip" \
+            -o "$task_zip"
+          printf '%s  %s\n' "$TASK_WIN_ZIP_SHA256" "$task_zip" | sha256sum -c -
+          extract_zip "$task_zip" "$tmp_u/task"
+          test -f "$tmp_u/task/task.exe"
+          printf '%s\n' "$(cygpath -w "$tmp_u/task")" >> "$GITHUB_PATH"
+
+      - name: Run check, lint, test, build, and smoke checks
+        run: |
+          set -euo pipefail
+          blood --version
+          task --version
+          task check
+          task lint
+          task test
+          task smoke

@@ -1,0 +1,20 @@
+# Build and Blood store/cache outputs
+build/
+.blood/
+.toolchain/
+
+# Native build artifacts
+*.exe
+*.dll
+*.so
+*.dylib
+*.pdb
+*.obj
+*.lib
+*.exp
+*.res
+*.ilk
+
+# OS files
+.DS_Store
+Thumbs.db

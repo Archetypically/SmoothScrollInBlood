@@ -1,0 +1,43 @@
+namespace smoothscroll
+
+test "parse_mode accepts names and spike numbers" {
+    assert parse_mode("observe") == .Some(.Observe)
+    assert parse_mode("1") == .Some(.Observe)
+    assert parse_mode("Reemit") == .Some(.Reemit)
+    assert parse_mode("2") == .Some(.Reemit)
+    assert parse_mode("SMOOTH") == .Some(.Smooth)
+    assert parse_mode("3") == .Some(.Smooth)
+    assert parse_mode("unknown") == .None
+    assert parse_mode("foo/observe") == .None
+    assert parse_mode("C:\\smooth") == .None
+}
+
+test "CLI --version prints version and exits 0" {
+    provide { std.sys.Stdio.Capture, std.sys.MemFs, NativeHook } {
+        let code = run_cli(["--version"])?
+        assert code == 0u8
+        assert std.sys.Stdio.Capture.stdout_text()? == "smoothscroll 0.1.0 (blood 0.0.26)\n"
+    }
+}
+
+test "CLI --dump-config emits valid round-trippable JSON" {
+    provide { std.sys.Stdio.Capture, std.sys.MemFs, NativeHook } {
+        let code = run_cli(["--dump-config"])?
+        assert code == 0u8
+        let out = std.sys.Stdio.Capture.stdout_text()?
+        let decoded = Config.from_json(out.trim())?
+        assert decoded == Config.default()
+    }
+}
+
+test "CLI loads config file via --config" {
+    provide { std.sys.Stdio.Capture, std.sys.MemFs, NativeHook } {
+        std.sys.write_text("custom.json", "{\"step_size\":240,\"animation_ms\":120,\"tick_hz\":100,\"curve\":\"QuintOut\",\"smooth_horizontal\":false,\"pass_fine_deltas\":true,\"reverse_cancels\":true,\"excluded_apps\":[]}")?
+        let code = run_cli(["--config", "custom.json", "--dump-config"])?
+        assert code == 0u8
+        let decoded = Config.from_json(std.sys.Stdio.Capture.stdout_text()?.trim())?
+        assert decoded.step_size == 240
+        assert decoded.curve == .QuintOut
+        assert !decoded.smooth_horizontal
+    }
+}
