@@ -1,0 +1,93 @@
+/// Wheel event classification: self-injection guard, fine-delta pass-through, and app exclusions.
+namespace smoothscroll
+
+/// Standard Windows mouse-wheel notch unit (`WHEEL_DELTA`).
+pub const WHEEL_DELTA: i32 = 120
+
+/// Matches `SSB_INJECT_TAG` ("SSBWHL01") in `native/include/ssb_hook.h`.
+pub const INJECT_TAG: u64 = 0x5353_4257_484C_3031u64
+
+/// Matches `SSB_FLAG_INJECTED` in `native/include/ssb_hook.h`.
+pub const FLAG_INJECTED: u32 = 1u32
+
+/// Classification outcome for an incoming raw wheel event.
+@derive(Copy, Eq, Show)
+pub enum WheelDecision {
+    PassSelfInjected,
+    PassZeroDelta,
+    PassHorizontalDisabled,
+    PassFineDelta,
+    PassExcludedApp,
+    Capture,
+}
+
+/// Returns true when `delta` is non-zero and finer than a standard 120-unit notch
+/// (precision touchpads and high-resolution wheels).
+pub fn is_fine_delta(delta: i32) -> bool {
+    if delta == 0 {
+        return false
+    }
+    let abs_delta = if delta < 0 {
+        -(delta.to_i64())
+    } else {
+        delta.to_i64()
+    }
+    let notch = WHEEL_DELTA.to_i64()
+    abs_delta < notch || abs_delta % notch != 0
+}
+
+/// Strips any directory prefix (`\` or `/`) and ASCII-lowercases a process name,
+/// preserving non-ASCII UTF-8 bytes intact.
+pub fn normalize_process_name(raw: str) -> str {
+    let start = 0u64
+    let len = raw.len()
+    for i in 0..len {
+        let b = raw.byte(i)
+        if b == '\\' || b == '/' {
+            start = i + 1
+        }
+    }
+    let tail: view str = raw[start..len]
+    std.text.ascii_lower_str(tail.to_owned())
+}
+
+/// Returns true if `proc_name` matches any entry in `excluded` (case-insensitive basename).
+pub fn is_excluded_app(proc_name: str, excluded: [str]) -> bool {
+    let target = normalize_process_name(proc_name)
+    if target.is_empty() {
+        return false
+    }
+    for entry in excluded {
+        if normalize_process_name(entry) == target {
+            return true
+        }
+    }
+    false
+}
+
+/// Classifies an incoming wheel event according to `cfg`.
+pub fn classify_wheel(
+    delta: i32,
+    flags: u32,
+    extra_info: u64,
+    horizontal: bool,
+    proc_name: str,
+    cfg: Config,
+) -> WheelDecision {
+    if (flags & FLAG_INJECTED) != 0u32 && extra_info == INJECT_TAG {
+        return .PassSelfInjected
+    }
+    if delta == 0 {
+        return .PassZeroDelta
+    }
+    if horizontal && !cfg.smooth_horizontal {
+        return .PassHorizontalDisabled
+    }
+    if cfg.pass_fine_deltas && is_fine_delta(delta) {
+        return .PassFineDelta
+    }
+    if is_excluded_app(proc_name, cfg.excluded_apps) {
+        return .PassExcludedApp
+    }
+    .Capture
+}

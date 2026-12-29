@@ -1,0 +1,107 @@
+/// C FFI binding and call-scoped callback trampoline using `std.hot` for safe persistent state.
+namespace smoothscroll
+
+/// Matches `ssb_raw_wheel_event_t` in `native/include/ssb_hook.h` (40 bytes, no padding).
+@repr(C) @derive(Copy, Eq, Show)
+pub struct RawWheelEvent {
+    pub delta: i32
+    pub horizontal: u32
+    pub x: i32
+    pub y: i32
+    pub flags: u32
+    pub pid: u32
+    pub extra_info: u64
+    pub time_us: u64
+}
+
+/// Matches `ssb_hook_context_t` in `native/include/ssb_hook.h` (24 bytes, explicit reserved field).
+/// Passed strictly call-scoped into `ssb_hook_run` / `ssb_test_run_scripted`.
+@repr(C) @derive(Copy, Eq, Show)
+pub struct HookContext {
+    pub state_handle: u64
+    pub emit_vertical: i32
+    pub emit_horizontal: i32
+    pub log_events: u32
+    pub reserved: u32
+}
+
+/// Return codes matching `SSB_OK` / `SSB_ERR_*` in `native/include/ssb_hook.h`.
+pub const SSB_OK: i32 = 0
+pub const SSB_ERR_UNSUPPORTED: i32 = 1
+pub const SSB_ERR_HOOK: i32 = 2
+pub const SSB_ERR_TIMER: i32 = 3
+pub const SSB_ERR_SEND_INPUT: i32 = 4
+pub const SSB_ERR_BUSY: i32 = 5
+
+/// Native hook service backed by `native/win/hook_win.c` on Windows and `hook_stub.c` elsewhere.
+pub extern service NativeHook {
+    fn is_supported() -> u32 = "ssb_is_supported"
+    fn run_hook(
+        on_wheel: fn(RawWheelEvent, [u8], mut HookContext) -> i32,
+        on_tick: fn(u64, mut HookContext) -> i32,
+        mut ctx: HookContext,
+        tick_interval_us: u32,
+    ) -> i32 = "ssb_hook_run"
+    fn stop() = "ssb_hook_stop"
+    fn send_wheel(delta: i32, horizontal: u32) -> i32 = "ssb_send_wheel"
+    fn run_scripted(
+        events: [RawWheelEvent],
+        proc_names: [u8],
+        tick_times_us: [u64],
+        on_wheel: fn(RawWheelEvent, [u8], mut HookContext) -> i32,
+        on_tick: fn(u64, mut HookContext) -> i32,
+        mut ctx: HookContext,
+        mut out_actions: [i32],
+        mut out_v_sum: i32,
+        mut out_h_sum: i32,
+    ) -> i32 = "ssb_test_run_scripted"
+}
+
+/// Pure C->Blood wheel callback. Reads/mutates `ScrollEngine` stored in `std.hot`.
+pub fn wheel_callback(ev: RawWheelEvent, proc_bytes: [u8], mut ctx: HookContext) -> i32 {
+    let proc_name = try {
+        std.text.from_utf8_slice(proc_bytes)?
+    } catch {
+        std.Malformed { .. } => { return ACTION_PASS }
+    }
+    let result = std.hot.try_with_box_mut<ScrollEngine, i32>(ctx.state_handle) { mut eng =>
+        eng.on_wheel(
+            ev.delta,
+            ev.horizontal != 0u32,
+            ev.flags,
+            ev.extra_info,
+            ev.time_us,
+            proc_name,
+        )
+    }
+    result ?? ACTION_PASS
+}
+
+/// Pure C->Blood timer callback. Writes pending deltas into `ctx` for C-side `SendInput`.
+pub fn tick_callback(now_us: u64, mut ctx: HookContext) -> i32 {
+    let result = std.hot.try_with_box_mut<ScrollEngine, TickOutput>(ctx.state_handle) { mut eng =>
+        eng.on_tick(now_us)
+    }
+    let out = result ?? TickOutput { emit_vertical: 0, emit_horizontal: 0, status: TICK_IDLE }
+    ctx.emit_vertical = out.emit_vertical
+    ctx.emit_horizontal = out.emit_horizontal
+    out.status
+}
+
+/// Runs the native hook loop with `engine` stored safely inside `std.hot` for the call lifetime.
+pub fn run_live_hook(move engine: ScrollEngine, log_events: bool) -> i32 needs { NativeHook } {
+    let tick_us = engine.config.tick_interval_us()
+    let handle = match std.hot.try_box_new<ScrollEngine>(move engine) {
+        .Ok(h) => h,
+        .Err(_) => { return SSB_ERR_HOOK }
+    }
+    defer std.hot.box_drop<ScrollEngine>(handle)
+    let ctx = HookContext {
+        state_handle: handle,
+        emit_vertical: 0,
+        emit_horizontal: 0,
+        log_events: if log_events { 1u32 } else { 0u32 },
+        reserved: 0u32,
+    }
+    NativeHook.run_hook(wheel_callback, tick_callback, mut ctx, tick_us)
+}

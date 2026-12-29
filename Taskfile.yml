@@ -1,0 +1,114 @@
+version: '3'
+
+vars:
+  BIN: build/smoothscroll{{exeExt}}
+  WIN_IR_DIR: build/win-ir
+
+tasks:
+  default:
+    desc: List available tasks
+    cmds:
+      - task --list
+    silent: true
+
+  setup:
+    desc: Install pinned Blood 0.0.26 and Task v3.55.0 (Linux/macOS)
+    platforms: [linux, darwin]
+    cmds:
+      - bash scripts/setup-env.sh
+
+  setup:windows:
+    desc: Show Windows toolchain installation instructions
+    platforms: [windows]
+    cmds:
+      - echo "Install Blood 0.0.26 (blood-0.0.26-windows-x86_64.zip), Task v3.55.0, LLVM (clang + lld-link), and VS Build Tools. See README.md."
+
+  check:
+    desc: Typecheck and effect-check with Blood
+    cmds:
+      - blood check --all-errors
+
+  lint:
+    desc: Lint Blood sources
+    cmds:
+      - blood lint
+
+  test:
+    desc: Run unit, property, engine, and C-callback tests
+    cmds:
+      - blood test
+
+  test:verbose:
+    desc: Run tests with verbose output
+    cmds:
+      - blood test --show-output
+
+  build:
+    desc: Build release binary
+    cmds:
+      - mkdir -p build
+      - blood build smoothscroll.main -o {{.BIN}}
+
+  build:dev:
+    desc: Build dev binary
+    cmds:
+      - mkdir -p build
+      - blood build --dev smoothscroll.main -o {{.BIN}}
+
+  emit-win-ir:
+    desc: Emit Windows x64 LLVM IR (x86_64-pc-windows-msvc)
+    cmds:
+      - mkdir -p {{.WIN_IR_DIR}}
+      - blood build smoothscroll.main --emit ir --target x86_64-pc-windows-msvc -o {{.WIN_IR_DIR}}
+
+  smoke:
+    desc: Smoke-test CLI flags (--version, --help, --dump-config)
+    deps: [build]
+    cmds:
+      - ./{{.BIN}} --version
+      - ./{{.BIN}} --help >/dev/null
+      - ./{{.BIN}} --dump-config >/dev/null
+
+  run:
+    desc: Build and run SmoothScrollInBlood (pass args after --)
+    deps: [build]
+    cmds:
+      - ./{{.BIN}} {{.CLI_ARGS}}
+
+  spike:1:
+    desc: "Spike 1 (Windows): hook mouse wheel, log deltas, pass everything through"
+    deps: [build]
+    cmds:
+      - ./{{.BIN}} --mode observe {{.CLI_ARGS}}
+
+  spike:2:
+    desc: "Spike 2 (Windows): swallow coarse notches and re-emit unchanged"
+    deps: [build]
+    cmds:
+      - ./{{.BIN}} --mode reemit {{.CLI_ARGS}}
+
+  spike:3:
+    desc: "Spike 3 (Windows): smooth scrolling with easing queue"
+    deps: [build]
+    cmds:
+      - ./{{.BIN}} --mode smooth {{.CLI_ARGS}}
+
+  verify:
+    desc: Run check, lint, test, build, smoke checks, and Windows x64 IR emit (non-Windows)
+    cmds:
+      - task: check
+      - task: lint
+      - task: test
+      - task: smoke
+      - task: emit-win-ir-if-non-windows
+
+  emit-win-ir-if-non-windows:
+    internal: true
+    platforms: [linux, darwin]
+    cmds:
+      - task: emit-win-ir
+
+  clean:
+    desc: Remove build artifacts
+    cmds:
+      - rm -rf build

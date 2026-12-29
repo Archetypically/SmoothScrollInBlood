@@ -1,0 +1,128 @@
+/// Configuration types, defaults, JSON serialization, and bounds sanitization.
+namespace smoothscroll
+
+pub const DEFAULT_STEP_SIZE: i32 = 120
+pub const DEFAULT_ANIMATION_MS: u32 = 160
+pub const DEFAULT_TICK_HZ: u32 = 120
+
+pub const MIN_STEP_SIZE: i32 = 1
+pub const MAX_STEP_SIZE: i32 = 2400
+pub const MIN_ANIMATION_MS: u32 = 16
+pub const MAX_ANIMATION_MS: u32 = 1000
+pub const MIN_TICK_HZ: u32 = 30
+pub const MAX_TICK_HZ: u32 = 500
+
+/// Supported easing curves for scroll animations.
+@derive(Copy, Eq, Show, std.Json)
+pub enum EasingCurve {
+    CubicOut,
+    QuintOut,
+    ExpoOut,
+}
+
+/// User-tunable scrolling behavior loaded from JSON without recompiling.
+@derive(Eq, Show, std.Json)
+pub struct Config {
+    pub step_size: i32 = DEFAULT_STEP_SIZE
+    pub animation_ms: u32 = DEFAULT_ANIMATION_MS
+    pub tick_hz: u32 = DEFAULT_TICK_HZ
+    pub curve: EasingCurve = .CubicOut
+    pub smooth_horizontal: bool = true
+    pub pass_fine_deltas: bool = true
+    pub reverse_cancels: bool = true
+    pub excluded_apps: Vec<str> = []
+}
+
+/// Default app exclusions for browsers and editors that already scroll smoothly.
+pub fn default_excluded_apps() -> Vec<str> {
+    [
+        "chrome.exe",
+        "msedge.exe",
+        "firefox.exe",
+        "brave.exe",
+        "vivaldi.exe",
+        "opera.exe",
+        "zen.exe",
+        "arc.exe",
+        "code.exe",
+        "cursor.exe",
+        "zed.exe",
+        "devenv.exe",
+    ]
+}
+
+/// Returns the default configuration.
+pub fn Config.default() -> Config {
+    Config {
+        step_size: DEFAULT_STEP_SIZE,
+        animation_ms: DEFAULT_ANIMATION_MS,
+        tick_hz: DEFAULT_TICK_HZ,
+        curve: .CubicOut,
+        smooth_horizontal: true,
+        pass_fine_deltas: true,
+        reverse_cancels: true,
+        excluded_apps: default_excluded_apps(),
+    }
+}
+
+/// Clamps numeric fields into safe non-zero ranges.
+pub fn Config.sanitized(c: Config) -> Config {
+    Config {
+        step_size: std.num.clamp(c.step_size, MIN_STEP_SIZE, MAX_STEP_SIZE),
+        animation_ms: std.num.clamp(c.animation_ms, MIN_ANIMATION_MS, MAX_ANIMATION_MS),
+        tick_hz: std.num.clamp(c.tick_hz, MIN_TICK_HZ, MAX_TICK_HZ),
+        curve: c.curve,
+        smooth_horizontal: c.smooth_horizontal,
+        pass_fine_deltas: c.pass_fine_deltas,
+        reverse_cancels: c.reverse_cancels,
+        excluded_apps: c.excluded_apps.clone(),
+    }
+}
+
+/// Returns the tick interval in microseconds derived from `tick_hz`.
+pub fn Config.tick_interval_us(c: Config) -> u32 {
+    let hz = std.num.clamp(c.tick_hz, MIN_TICK_HZ, MAX_TICK_HZ)
+    1_000_000u32 / hz
+}
+
+/// Returns the animation duration in microseconds derived from `animation_ms`.
+pub fn Config.animation_us(c: Config) -> u64 {
+    let ms = std.num.clamp(c.animation_ms, MIN_ANIMATION_MS, MAX_ANIMATION_MS)
+    ms.to_u64() * 1000u64
+}
+
+@derive(std.Json)
+priv struct ConfigWire {
+    step_size: i32 = DEFAULT_STEP_SIZE
+    animation_ms: u32 = DEFAULT_ANIMATION_MS
+    tick_hz: u32 = DEFAULT_TICK_HZ
+    curve: EasingCurve = .CubicOut
+    smooth_horizontal: bool = true
+    pass_fine_deltas: bool = true
+    reverse_cancels: bool = true
+    excluded_apps: Option<Vec<str>> = .None
+}
+
+/// Decodes JSON text into a sanitized `Config`, preserving default exclusions when omitted.
+pub fn Config.from_json(text: str) -> Config fails { std.json.Bad } {
+    let w = std.json.decode<ConfigWire>(text)?
+    let excluded = match w.excluded_apps {
+        .Some(list) => list,
+        .None => default_excluded_apps(),
+    }
+    Config.sanitized(Config {
+        step_size: w.step_size,
+        animation_ms: w.animation_ms,
+        tick_hz: w.tick_hz,
+        curve: w.curve,
+        smooth_horizontal: w.smooth_horizontal,
+        pass_fine_deltas: w.pass_fine_deltas,
+        reverse_cancels: w.reverse_cancels,
+        excluded_apps: excluded,
+    })
+}
+
+/// Encodes `Config` as JSON text.
+pub fn Config.to_json(c: Config) -> str {
+    std.json.encode(c)
+}

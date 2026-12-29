@@ -1,0 +1,85 @@
+namespace smoothscroll
+
+priv fn drain_axis(mut q: AxisQueue, start_us: u64, step_us: u64, curve: EasingCurve, max_steps: u64) -> i64 {
+    let total = 0i64
+    let now = start_us
+    for _ in 0..max_steps {
+        if !q.is_active() {
+            break
+        }
+        now += step_us
+        total += q.tick(now, curve).to_i64()
+    }
+    total
+}
+
+test "single notch conserves exact delta across animation" {
+    let q = AxisQueue.new()
+    q.enqueue(0u64, 120, 160_000u64, true)
+    assert q.is_active()
+    let sum = drain_axis(mut q, 0u64, 8333u64, .CubicOut, 40u64)
+    assert sum == 120
+    assert !q.is_active()
+    assert q.tick(500_000u64, .CubicOut) == 0
+}
+
+test "negative notch conserves exact delta" {
+    let q = AxisQueue.new()
+    q.enqueue(0u64, -120, 160_000u64, true)
+    let sum = drain_axis(mut q, 0u64, 8333u64, .QuintOut, 40u64)
+    assert sum == -120
+    assert !q.is_active()
+}
+
+test "overlapping rapid notches sum to exact total" {
+    let q = AxisQueue.new()
+    let now = 0u64
+    let emitted = 0i64
+    for i in 0..5u64 {
+        q.enqueue(now, 120, 160_000u64, true)
+        for _ in 0..4u64 {
+            now += 8000u64
+            emitted += q.tick(now, .ExpoOut).to_i64()
+        }
+        let _ = i
+    }
+    emitted += drain_axis(mut q, now, 8000u64, .ExpoOut, 40u64)
+    assert emitted == 600
+    assert !q.is_active()
+}
+
+test "direction reversal immediately cancels opposing momentum" {
+    let q = AxisQueue.new()
+    q.enqueue(0u64, 240, 200_000u64, true)
+    let first = q.tick(16_000u64, .CubicOut)
+    assert first > 0
+    q.enqueue(16_000u64, -120, 160_000u64, true)
+    let reversed_sum = drain_axis(mut q, 16_000u64, 8000u64, .CubicOut, 40u64)
+    assert reversed_sum == -120
+    assert !q.is_active()
+}
+
+test "property: single-direction notch bursts conserve exact delta" (seed: u64, mut random: std.Tape) {
+    let notches = 1u64 + random.pick(8u64)
+    let step = (1u64 + random.pick(360u64)).to_i64()
+    let sign = if random.pick(2u64) == 0u64 { 1i64 } else { -1i64 }
+    let dur_us = (20u64 + random.pick(300u64)) * 1000u64
+    let curve_idx = random.pick(3u64)
+    let curve = match curve_idx {
+        0u64 => EasingCurve.CubicOut,
+        1u64 => EasingCurve.QuintOut,
+        _ => EasingCurve.ExpoOut,
+    }
+
+    let q = AxisQueue.new()
+    let now = 0u64
+    let emitted = 0i64
+    for _ in 0..notches {
+        q.enqueue(now, sign * step, dur_us, true)
+        now += 8333u64
+        emitted += q.tick(now, curve).to_i64()
+    }
+    emitted += drain_axis(mut q, now, 8333u64, curve, 120u64)
+    assert emitted == sign * step * notches.to_i64()
+    assert !q.is_active()
+}

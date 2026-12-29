@@ -1,0 +1,25 @@
+namespace smoothscroll
+
+priv fn check_curve(curve: EasingCurve) {
+    assert evaluate_easing(curve, -0.5) == 0.0
+    assert evaluate_easing(curve, 0.0) == 0.0
+    assert evaluate_easing(curve, 1.0) == 1.0
+    assert evaluate_easing(curve, 1.5) == 1.0
+    assert evaluate_easing(curve, 0.5) > 0.5
+
+    let prev = 0.0
+    for i in 1..=100u64 {
+        let t = i.to_f64() / 100.0
+        let v = evaluate_easing(curve, t)
+        assert v >= prev
+        assert v <= 1.0
+        prev = v
+    }
+    assert prev == 1.0
+}
+
+test "all easing curves are exact at endpoints, clamped, front-loaded, and monotonic" {
+    check_curve(.CubicOut)
+    check_curve(.QuintOut)
+    check_curve(.ExpoOut)
+}

@@ -1,0 +1,37 @@
+namespace smoothscroll
+
+test "fine delta detection distinguishes coarse notches from touchpads and high-res wheels" {
+    assert !is_fine_delta(0)
+    assert !is_fine_delta(120)
+    assert !is_fine_delta(-120)
+    assert !is_fine_delta(240)
+    assert is_fine_delta(1)
+    assert is_fine_delta(-15)
+    assert is_fine_delta(60)
+    assert is_fine_delta(180)
+}
+
+test "normalize_process_name strips directory prefixes and lowercases ASCII without dropping UTF-8" {
+    assert normalize_process_name("C:\\Program Files\\Google\\Chrome.EXE") == "chrome.exe"
+    assert normalize_process_name("/usr/bin/Firefox") == "firefox"
+    assert normalize_process_name("NOTEPAD.EXE") == "notepad.exe"
+    assert normalize_process_name("C:\\Apps\\アプリ.EXE") == "アプリ.exe"
+    assert normalize_process_name("アプリ.exe") != normalize_process_name("ゲーム.exe")
+    assert normalize_process_name("café.exe") != normalize_process_name("cafe.exe")
+}
+
+test "classify_wheel handles self-injection, fine deltas, horizontal disable, and exclusions" {
+    let cfg = Config.default()
+    assert classify_wheel(120, FLAG_INJECTED, INJECT_TAG, false, "notepad.exe", cfg) == .PassSelfInjected
+    assert classify_wheel(120, FLAG_INJECTED, 999u64, false, "notepad.exe", cfg) == .Capture
+    assert classify_wheel(0, 0u32, 0u64, false, "notepad.exe", cfg) == .PassZeroDelta
+    assert classify_wheel(15, 0u32, 0u64, false, "notepad.exe", cfg) == .PassFineDelta
+    assert classify_wheel(120, 0u32, 0u64, false, "Chrome.EXE", cfg) == .PassExcludedApp
+    assert classify_wheel(120, 0u32, 0u64, false, "notepad.exe", cfg) == .Capture
+
+    let no_h = Config { smooth_horizontal: false, ..Config.default() }
+    assert classify_wheel(120, 0u32, 0u64, true, "notepad.exe", no_h) == .PassHorizontalDisabled
+
+    let smooth_fine = Config { pass_fine_deltas: false, ..Config.default() }
+    assert classify_wheel(15, 0u32, 0u64, false, "notepad.exe", smooth_fine) == .Capture
+}

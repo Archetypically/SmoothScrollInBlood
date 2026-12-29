@@ -1,0 +1,55 @@
+namespace smoothscroll
+
+test "default config has sensible values and default browser/editor exclusions" {
+    let cfg = Config.default()
+    assert cfg.step_size == 120
+    assert cfg.animation_ms == 160u32
+    assert cfg.tick_hz == 120u32
+    assert cfg.curve == .CubicOut
+    assert cfg.smooth_horizontal
+    assert cfg.pass_fine_deltas
+    assert cfg.reverse_cancels
+    assert cfg.excluded_apps.contains("chrome.exe")
+    assert cfg.excluded_apps.contains("firefox.exe")
+    assert cfg.excluded_apps.contains("code.exe")
+}
+
+test "config round-trips through JSON" {
+    let cfg = Config.default()
+    let encoded = Config.to_json(cfg)
+    let decoded = Config.from_json(encoded)?
+    assert decoded == cfg
+}
+
+test "config clamps out-of-range numeric values" {
+    let raw = "{\"step_size\":0,\"animation_ms\":1,\"tick_hz\":9999,\"curve\":\"ExpoOut\",\"smooth_horizontal\":false,\"pass_fine_deltas\":true,\"reverse_cancels\":false,\"excluded_apps\":[\"game.exe\"]}"
+    let cfg = Config.from_json(raw)?
+    assert cfg.step_size == MIN_STEP_SIZE
+    assert cfg.animation_ms == MIN_ANIMATION_MS
+    assert cfg.tick_hz == MAX_TICK_HZ
+    assert cfg.curve == .ExpoOut
+    assert !cfg.smooth_horizontal
+    assert !cfg.reverse_cancels
+    assert cfg.excluded_apps == ["game.exe"]
+}
+
+test "config rejects invalid JSON" {
+    let failed = try {
+        let _ = Config.from_json("{not valid json")?
+        false
+    } catch {
+        std.json.Bad { .. } => true
+    }
+    assert failed
+}
+
+test "partial JSON preserves default excluded_apps while explicit empty list clears them" {
+    let partial = Config.from_json("{\"step_size\":150,\"animation_ms\":200}")?
+    assert partial.step_size == 150
+    assert partial.animation_ms == 200u32
+    assert partial.tick_hz == DEFAULT_TICK_HZ
+    assert partial.excluded_apps == default_excluded_apps()
+
+    let cleared = Config.from_json("{\"excluded_apps\":[]}")?
+    assert cleared.excluded_apps.is_empty()
+}

@@ -1,0 +1,49 @@
+/// SmoothScrollInBlood package manifest.
+Package {
+    name: "smoothscroll"
+    version: "0.1.0"
+    toolchain: "0.0.26"
+    entry: "smoothscroll.main"
+    src: "src"
+    caps: [.Fs, .Env, .Stdio, .Clock, .Scheduler]
+    windows: Windows {
+        product: "SmoothScrollInBlood"
+        description: "Smooth mouse-wheel scrolling utility for Windows"
+        company: "SmoothScrollInBlood"
+        copyright: "Copyright (c) 2026 SmoothScrollInBlood contributors"
+    }
+    ffi: Ffi {
+        symbols: ["ssb_*"]
+        common: Link {
+            c_sources: ["native/common/test_driver.c"]
+            include_dirs: ["native/include"]
+            c_flags: ["-std=c11", "-O2", "-Wall", "-Wextra", "-Werror"]
+        }
+        linux: Link {
+            c_sources: ["native/stub/hook_stub.c"]
+            include_dirs: ["native/include"]
+            c_flags: ["-std=c11", "-O2", "-Wall", "-Wextra", "-Werror"]
+        }
+        macos: Link {
+            c_sources: ["native/stub/hook_stub.c"]
+            include_dirs: ["native/include"]
+            c_flags: ["-std=c11", "-O2", "-Wall", "-Wextra", "-Werror"]
+        }
+        windows: Link {
+            c_sources: ["native/win/hook_win.c"]
+            include_dirs: ["native/include"]
+            c_flags: [
+                "-std=c11",
+                "-O2",
+                "-Wall",
+                "-Wextra",
+                "-Werror",
+                "-DWIN32_LEAN_AND_MEAN",
+                "-DNOMINMAX",
+                "-DUNICODE",
+                "-D_UNICODE"
+            ]
+            libs: ["user32", "kernel32"]
+        }
+    }
+}

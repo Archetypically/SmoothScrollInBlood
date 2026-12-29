@@ -1,0 +1,60 @@
+namespace smoothscroll
+
+test "Observe mode (spike 1) passes every event through and stays idle" {
+    let eng = ScrollEngine.new(.Observe, Config.default())
+    assert eng.on_wheel(120, false, 0u32, 0u64, 0u64, "notepad.exe") == ACTION_PASS
+    assert eng.on_wheel(15, false, 0u32, 0u64, 1000u64, "notepad.exe") == ACTION_PASS
+    assert eng.on_wheel(120, false, 0u32, 0u64, 2000u64, "chrome.exe") == ACTION_PASS
+    let out = eng.on_tick(5000u64)
+    assert out.emit_vertical == 0
+    assert out.emit_horizontal == 0
+    assert out.status == TICK_IDLE
+    assert eng.passed_events == 3u64
+    assert eng.swallowed_events == 0u64
+}
+
+test "Reemit mode (spike 2) swallows coarse notches and re-emits unchanged" {
+    let eng = ScrollEngine.new(.Reemit, Config.default())
+    assert eng.on_wheel(120, false, 0u32, 0u64, 0u64, "notepad.exe") == ACTION_SWALLOW_AND_TICK
+    assert eng.on_wheel(-120, true, 0u32, 0u64, 100u64, "notepad.exe") == ACTION_SWALLOW_AND_TICK
+    assert eng.on_wheel(15, false, 0u32, 0u64, 200u64, "notepad.exe") == ACTION_PASS
+    assert eng.on_wheel(120, false, 0u32, 0u64, 300u64, "chrome.exe") == ACTION_PASS
+    assert eng.on_wheel(120, false, FLAG_INJECTED, INJECT_TAG, 400u64, "notepad.exe") == ACTION_PASS
+
+    let out = eng.on_tick(500u64)
+    assert out.emit_vertical == 120
+    assert out.emit_horizontal == -120
+    assert out.status == TICK_IDLE
+    assert eng.swallowed_events == 2u64
+    assert eng.passed_events == 3u64
+}
+
+test "Smooth mode (spike 3) eases coarse notches and conserves total delta" {
+    let cfg = Config { step_size: 180, animation_ms: 160u32, ..Config.default() }
+    let eng = ScrollEngine.new(.Smooth, cfg)
+    assert eng.on_wheel(120, false, 0u32, 0u64, 0u64, "notepad.exe") == ACTION_SWALLOW_AND_TICK
+    assert eng.on_wheel(120, false, 0u32, 0u64, 0u64, "msedge.exe") == ACTION_PASS
+
+    let total = 0i64
+    let now = 0u64
+    for _ in 0..40u64 {
+        now += 8333u64
+        let out = eng.on_tick(now)
+        total += out.emit_vertical.to_i64()
+        if out.status == TICK_IDLE {
+            break
+        }
+    }
+    assert total == 180
+    assert eng.emitted_v_sum == 180
+    assert eng.swallowed_events == 1u64
+    assert eng.passed_events == 1u64
+}
+
+test "Smooth mode passes through events when scaled_delta rounds to zero" {
+    let cfg = Config { step_size: 1, pass_fine_deltas: false, ..Config.default() }
+    let eng = ScrollEngine.new(.Smooth, cfg)
+    assert eng.on_wheel(15, false, 0u32, 0u64, 0u64, "notepad.exe") == ACTION_PASS
+    assert eng.swallowed_events == 0u64
+    assert eng.passed_events == 1u64
+}

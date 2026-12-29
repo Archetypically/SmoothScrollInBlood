@@ -1,0 +1,123 @@
+namespace smoothscroll
+
+priv fn make_event(delta: i32, horizontal: u32, flags: u32, extra: u64, time_us: u64) -> RawWheelEvent {
+    RawWheelEvent {
+        delta,
+        horizontal,
+        x: 100,
+        y: 200,
+        flags,
+        pid: 42u32,
+        extra_info: extra,
+        time_us,
+    }
+}
+
+test "C-to-Blood callback trampoline persists ScrollEngine state in std.hot (Reemit)" {
+    provide { NativeHook } {
+        let eng = ScrollEngine.new(.Reemit, Config.default())
+        let .Ok(handle) = std.hot.try_box_new<ScrollEngine>(move eng) else {
+            assert false
+            return
+        }
+        defer { let _ = std.hot.try_box_drop<ScrollEngine>(handle) }
+
+        let events: Vec<RawWheelEvent> = [
+            make_event(120, 0u32, 0u32, 0u64, 0u64),
+            make_event(15, 0u32, 0u32, 0u64, 1000u64),
+            make_event(120, 0u32, 0u32, 0u64, 2000u64),
+            make_event(120, 0u32, FLAG_INJECTED, INJECT_TAG, 3000u64),
+            make_event(-120, 1u32, 0u32, 0u64, 4000u64),
+        ]
+        let procs = "notepad.exe\nnotepad.exe\nchrome.exe\nnotepad.exe\nnotepad.exe"
+        let ticks: Vec<u64> = [5000u64]
+        let actions: Vec<i32> = [0, 0, 0, 0, 0]
+        let ctx = HookContext {
+            state_handle: handle,
+            emit_vertical: 0,
+            emit_horizontal: 0,
+            log_events: 0u32,
+            reserved: 0u32,
+        }
+        let v_sum = 0
+        let h_sum = 0
+
+        let active = NativeHook.run_scripted(
+            events,
+            std.bytes.of_str(procs),
+            ticks,
+            wheel_callback,
+            tick_callback,
+            mut ctx,
+            mut actions,
+            mut v_sum,
+            mut h_sum,
+        )
+        assert active == 0
+        assert actions[0] == ACTION_SWALLOW_AND_TICK
+        assert actions[1] == ACTION_PASS
+        assert actions[2] == ACTION_PASS
+        assert actions[3] == ACTION_PASS
+        assert actions[4] == ACTION_SWALLOW_AND_TICK
+        assert v_sum == 120
+        assert h_sum == -120
+
+        let .Some(final_eng) = std.hot.try_box_into_inner<ScrollEngine>(handle) else {
+            assert false
+            return
+        }
+        assert final_eng.seen_events == 5u64
+        assert final_eng.swallowed_events == 2u64
+        assert final_eng.passed_events == 3u64
+        assert final_eng.emitted_v_sum == 120
+        assert final_eng.emitted_h_sum == -120
+    }
+}
+
+test "C-to-Blood callback trampoline eases Smooth mode across multiple ticks" {
+    provide { NativeHook } {
+        let eng = ScrollEngine.new(.Smooth, Config.default())
+        let .Ok(handle) = std.hot.try_box_new<ScrollEngine>(move eng) else {
+            assert false
+            return
+        }
+        defer std.hot.box_drop<ScrollEngine>(handle)
+
+        let events: Vec<RawWheelEvent> = [
+            make_event(120, 0u32, 0u32, 0u64, 0u64),
+            make_event(120, 0u32, 0u32, 0u64, 0u64),
+        ]
+        let procs = "notepad.exe\nnotepad.exe"
+        let ticks: Vec<u64> = []
+        for i in 1..=25u64 {
+            ticks.push(i * 8000u64)
+        }
+        let actions: Vec<i32> = [0, 0]
+        let ctx = HookContext {
+            state_handle: handle,
+            emit_vertical: 0,
+            emit_horizontal: 0,
+            log_events: 0u32,
+            reserved: 0u32,
+        }
+        let v_sum = 0
+        let h_sum = 0
+
+        let active = NativeHook.run_scripted(
+            events,
+            std.bytes.of_str(procs),
+            ticks,
+            wheel_callback,
+            tick_callback,
+            mut ctx,
+            mut actions,
+            mut v_sum,
+            mut h_sum,
+        )
+        assert active > 0
+        assert actions[0] == ACTION_SWALLOW_AND_TICK
+        assert actions[1] == ACTION_SWALLOW_AND_TICK
+        assert v_sum == 240
+        assert h_sum == 0
+    }
+}

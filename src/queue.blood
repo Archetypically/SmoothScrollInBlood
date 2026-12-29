@@ -1,0 +1,156 @@
+/// Per-axis animation queue with additive impulses, direction reversal, and exact delta conservation.
+namespace smoothscroll
+
+@derive(Copy, Eq, Show)
+pub struct ScrollPulse {
+    pub start_us: u64
+    pub duration_us: u64
+    pub target_units: i64
+    pub emitted_f: f64
+}
+
+pub struct AxisQueue {
+    pub pulses: Vec<ScrollPulse>
+    pub pending_target: i64
+    pub emitted_total: i64
+    pub remainder: f64
+}
+
+pub fn AxisQueue.new() -> AxisQueue {
+    AxisQueue {
+        pulses: [],
+        pending_target: 0,
+        emitted_total: 0,
+        remainder: 0.0,
+    }
+}
+
+pub fn AxisQueue.is_active(q: AxisQueue) -> bool {
+    !q.pulses.is_empty()
+}
+
+pub fn AxisQueue.clear(mut q: AxisQueue) {
+    q.pulses.clear()
+    q.pending_target = 0
+    q.emitted_total = 0
+    q.remainder = 0.0
+}
+
+/// Adds an impulse to the queue. When `reverse_cancels` is true and `delta_units`
+/// opposes the currently active remaining direction, existing pulses are cleared first.
+pub fn AxisQueue.enqueue(
+    mut q: AxisQueue,
+    now_us: u64,
+    delta_units: i64,
+    duration_us: u64,
+    reverse_cancels: bool,
+) {
+    if delta_units == 0 {
+        return
+    }
+    let safe_dur = if duration_us == 0u64 { 1u64 } else { duration_us }
+    if reverse_cancels && !q.pulses.is_empty() {
+        let remaining = q.pending_target - q.emitted_total
+        let opposes = (remaining > 0 && delta_units < 0) || (remaining < 0 && delta_units > 0)
+        if opposes {
+            q.clear()
+        }
+    }
+    q.pulses.push(ScrollPulse {
+        start_us: now_us,
+        duration_us: safe_dur,
+        target_units: delta_units,
+        emitted_f: 0.0,
+    })
+    q.pending_target += delta_units
+}
+
+/// Advances all active pulses to `now_us` and returns the integer wheel delta to emit now.
+/// When the last active pulse finishes, any remaining units flush cleanly so total emitted
+/// matches `pending_target` with zero drift.
+pub fn AxisQueue.tick(mut q: AxisQueue, now_us: u64, curve: EasingCurve) -> i32 {
+    if q.pulses.is_empty() {
+        return 0
+    }
+    let still_active: Vec<ScrollPulse> = []
+    let step_f = 0.0
+    for pulse in q.pulses {
+        let elapsed = if now_us > pulse.start_us { now_us - pulse.start_us } else { 0u64 }
+        if elapsed >= pulse.duration_us {
+            step_f += pulse.target_units.to_f64() - pulse.emitted_f
+        } else {
+            let t = elapsed.to_f64() / pulse.duration_us.to_f64()
+            let eased = evaluate_easing(curve, t)
+            let desired = pulse.target_units.to_f64() * eased
+            step_f += desired - pulse.emitted_f
+            still_active.push(ScrollPulse {
+                start_us: pulse.start_us,
+                duration_us: pulse.duration_us,
+                target_units: pulse.target_units,
+                emitted_f: desired,
+            })
+        }
+    }
+    q.pulses = still_active
+    q.remainder += step_f
+
+    let emit_i64 = if q.pulses.is_empty() {
+        let flush = q.pending_target - q.emitted_total
+        q.pending_target = 0
+        q.emitted_total = 0
+        q.remainder = 0.0
+        flush
+    } else {
+        let whole = std.f64.trunc(q.remainder).to_i64()
+        q.remainder -= whole.to_f64()
+        q.emitted_total += whole
+        whole
+    }
+    std.num.clamp(emit_i64, std.i32.MIN.to_i64(), std.i32.MAX.to_i64()).to_i32()
+}
+
+/// Scroll axis selector.
+@derive(Copy, Eq, Show)
+pub enum ScrollAxis {
+    Vertical,
+    Horizontal,
+}
+
+/// Dual-axis scroll animation queue (vertical + horizontal).
+pub struct ScrollQueue {
+    pub vertical: AxisQueue
+    pub horizontal: AxisQueue
+}
+
+pub fn ScrollQueue.new() -> ScrollQueue {
+    ScrollQueue {
+        vertical: AxisQueue.new(),
+        horizontal: AxisQueue.new(),
+    }
+}
+
+pub fn ScrollQueue.is_active(q: ScrollQueue) -> bool {
+    q.vertical.is_active() || q.horizontal.is_active()
+}
+
+pub fn ScrollQueue.enqueue(
+    mut q: ScrollQueue,
+    axis: ScrollAxis,
+    now_us: u64,
+    delta_units: i64,
+    duration_us: u64,
+    reverse_cancels: bool,
+) {
+    match axis {
+        .Horizontal => q.horizontal.enqueue(now_us, delta_units, duration_us, reverse_cancels),
+        .Vertical => q.vertical.enqueue(now_us, delta_units, duration_us, reverse_cancels),
+    }
+}
+
+pub fn ScrollQueue.tick_vertical(mut q: ScrollQueue, now_us: u64, curve: EasingCurve) -> i32 {
+    q.vertical.tick(now_us, curve)
+}
+
+pub fn ScrollQueue.tick_horizontal(mut q: ScrollQueue, now_us: u64, curve: EasingCurve) -> i32 {
+    q.horizontal.tick(now_us, curve)
+}

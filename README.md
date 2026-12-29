@@ -1,0 +1,119 @@
+# SmoothScrollInBlood
+
+Smooth mouse-wheel scrolling for Windows, written in [Blood](https://github.com/anomalyco/blood).
+
+Intercepts coarse Windows mouse-wheel notches (`WHEEL_DELTA = 120`), eases them across a short animation curve, and re-emits fine deltas via `SendInput` while passing precision touchpads, high-resolution wheels, and excluded apps straight through.
+
+> **Status:** Early scaffold / Spike 0. Blood is pre-alpha with no backward-compatibility guarantees before 1.0. This repo pins **Blood `0.0.26`** (see `toolchain` in [`package.blood`](package.blood)).
+
+## Prerequisites
+
+- **All routine commands use [Task](https://taskfile.dev/) (`v3.55.0`).**
+- **Linux x86-64 / arm64 or macOS arm64 (development & cross-IR checks):**
+  - `clang` 16+
+  - Run `bash scripts/setup-env.sh` (or `task setup`) to install pinned Blood `0.0.26` and Task `v3.55.0`.
+- **Windows 10/11 x86-64 (native builds & live hook spikes):**
+  - LLVM (`clang.exe` 16+ and `lld-link.exe`)
+  - Visual Studio Build Tools with C++ desktop workload and Windows 10/11 SDK
+  - Blood `0.0.26` (`blood-0.0.26-windows-x86_64.zip` from `anomalyco/blood` releases)
+  - Task `v3.55.0` (`task_windows_amd64.zip` from `go-task/task` releases)
+  - Git configured with LF line endings (`core.autocrlf=false`, `core.eol=lf`)
+
+## Quick Start
+
+```sh
+# Install Blood 0.0.26 and Task v3.55.0 (Linux/macOS)
+bash scripts/setup-env.sh
+export PATH="$HOME/.blood/bin:$HOME/.local/bin:$PATH"
+
+# Run full check, lint, tests, native build, smoke checks, and Windows x64 IR emit
+task verify
+```
+
+## Task Reference
+
+| Command | Description |
+| --- | --- |
+| `task` | List available tasks |
+| `task setup` | Install pinned Blood `0.0.26` and Task `v3.55.0` (Linux/macOS) |
+| `task check` | Typecheck and effect-check with `blood check --all-errors` |
+| `task lint` | Lint Blood code with `blood lint` |
+| `task test` | Run unit, property, engine, and C-callback tests |
+| `task test:verbose` | Run tests with `--show-output` |
+| `task build` | Build release binary to `build/smoothscroll` (or `.exe`) |
+| `task build:dev` | Build dev binary to `build/smoothscroll` (or `.exe`) |
+| `task emit-win-ir` | Emit `x86_64-pc-windows-msvc` LLVM IR to `build/win-ir` |
+| `task verify` | Run `check`, `lint`, `test`, `build`, smoke checks, and `emit-win-ir` (non-Windows) |
+| `task run -- <args>` | Build and run with arbitrary CLI arguments |
+| `task spike:1` | **Spike 1 (Windows):** Hook wheel, log deltas, pass everything through |
+| `task spike:2` | **Spike 2 (Windows):** Swallow coarse notches and re-emit unchanged |
+| `task spike:3` | **Spike 3 (Windows):** Smooth scrolling with easing queue |
+| `task clean` | Remove `build/` |
+
+On Linux and macOS, live hooking is unsupported (`spike:1`/`2`/`3` exit cleanly with status `2` and explain why), while all pure-Blood tests, the C callback test driver, and Windows x64 LLVM IR generation run natively.
+
+## Configuration
+
+Pass a JSON config file with `--config path/to/config.json`, or inspect the defaults with:
+
+```sh
+task run -- --dump-config
+```
+
+Example `config.json`:
+
+```json
+{
+  "step_size": 120,
+  "animation_ms": 160,
+  "tick_hz": 120,
+  "curve": "CubicOut",
+  "smooth_horizontal": true,
+  "pass_fine_deltas": true,
+  "reverse_cancels": true,
+  "excluded_apps": [
+    "chrome.exe",
+    "msedge.exe",
+    "firefox.exe",
+    "brave.exe",
+    "vivaldi.exe",
+    "opera.exe",
+    "zen.exe",
+    "arc.exe",
+    "code.exe",
+    "cursor.exe",
+    "zed.exe",
+    "devenv.exe"
+  ]
+}
+```
+
+Invalid or out-of-range numeric values are clamped (`step_size` 1..2400, `animation_ms` 16..1000, `tick_hz` 30..500).
+
+## Repository Layout
+
+| Path | Purpose |
+| --- | --- |
+| `package.blood` | Blood package manifest (pins `toolchain: "0.0.26"` and platform FFI links) |
+| `Taskfile.yml` | Canonical development, test, build, and spike commands |
+| `scripts/setup-env.sh` | Idempotent, SHA-256-verified installer for Blood & Task (Linux/macOS) |
+| `src/` | Pure-Blood config, easing, filter, queue, engine, C FFI binding, CLI, and `*_tests.blood` |
+| `native/include/ssb_hook.h` | Shared C ABI header for Win32 hook, stub, and callback test driver |
+| `native/win/hook_win.c` | Minimal Windows `WH_MOUSE_LL` + high-res waitable timer + `SendInput` shim |
+| `native/stub/hook_stub.c` | Non-Windows stub implementation |
+| `native/common/test_driver.c` | Cross-platform scripted C->Blood callback test driver |
+| `docs/IDEA.md` | Original idea, requirements, risks, and spike plan |
+| `docs/RESEARCH.md` | Blood `v0.0.26` findings, callback safety design, and Win32 notes |
+| `AGENTS.md` | Guidance for coding agents iterating in this repo |
+
+## Known Limitations
+
+- **Elevated windows (Windows UIPI):** A non-elevated utility cannot intercept or inject wheel events for elevated (Administrator) windows. This is a Windows security rule, not a bug.
+- **Experimental Windows target:** Blood's `x86_64-pc-windows-msvc` target is experimental throughout `0.x`.
+- **Console subsystem during spikes:** Spikes 1–3 build as a console app for easy delta logging; tray mode (`Shell_NotifyIconW` + `-Wl,/SUBSYSTEM:WINDOWS`) comes after Spike 3 is verified on real Windows hardware.
+
+## Further Reading
+
+- [`docs/IDEA.md`](docs/IDEA.md) — concept, requirements, and spike sequence
+- [`docs/RESEARCH.md`](docs/RESEARCH.md) — technical findings and architecture rationale
+- [`AGENTS.md`](AGENTS.md) — agent workflow and repository conventions
