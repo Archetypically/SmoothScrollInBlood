@@ -200,7 +200,7 @@ pub fn run_cli(raw_args: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Stdio, std
 
     let log_events = mode is .Observe | .Reemit
     std.sys.Stdio.write_out("smoothscroll: starting mode=${args.mode} (Ctrl+C to stop)\n")?
-    let rc = HookBackend.run(move ScrollEngine.new(mode, loaded.config), log_events)
+    let rc = HookBackend.run(move ScrollEngine.new(mode, loaded.config), loaded.path, log_events)
     if rc == SSB_OK {
         0u8
     } else {

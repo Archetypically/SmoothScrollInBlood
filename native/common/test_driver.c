@@ -75,3 +75,27 @@ int32_t ssb_test_run_scripted(
     }
     return active_ticks;
 }
+
+int32_t ssb_test_trigger_reload(
+    const uint8_t *json_ptr,
+    size_t json_len,
+    ssb_reload_cb_t on_reload,
+    ssb_hook_context_t *ctx,
+    uint8_t *err_buf,
+    size_t err_cap,
+    uint32_t *out_err_len
+) {
+    if (!on_reload || !ctx) {
+        return SSB_RELOAD_ERR_STATE;
+    }
+    if (json_len > 0u && !json_ptr) {
+        return SSB_RELOAD_ERR_STATE;
+    }
+    if (err_cap > 0u && !err_buf) {
+        return SSB_RELOAD_ERR_STATE;
+    }
+    uint32_t local_err_len = 0u;
+    uint32_t *err_len_ptr = out_err_len ? out_err_len : &local_err_len;
+    *err_len_ptr = 0u;
+    return on_reload(json_ptr, json_len, err_buf, err_cap, err_len_ptr, ctx);
+}

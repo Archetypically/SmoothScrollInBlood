@@ -205,3 +205,67 @@ test "steady-state Smooth and Reemit wheel+tick allocate zero heap memory with >
     assert rres.2 == 120
     assert rres.3 == 0
 }
+
+test "reload_config updates settings while preserving in-flight pulse delta conservation" {
+    let eng = ScrollEngine.new(.Smooth, Config.default())
+    // Enqueue one notch under default settings (step_size=120, animation_ms=160, notepad.exe captured, chrome.exe excluded).
+    assert eng.on_wheel(120, false, 0u32, 0u64, 0u64, "notepad.exe") == ACTION_SWALLOW_AND_TICK
+    let first_tick = eng.on_tick(8_333u64)
+    assert first_tick.status == TICK_WAIT
+    let total_v = first_tick.emit_vertical.to_i64()
+
+    // Reload mid-flight with new step_size, animation_ms, tick_hz, curve, and excluded_apps.
+    let updated = Config {
+        step_size: 240,
+        animation_ms: 80u32,
+        tick_hz: 60u32,
+        curve: .ExpoOut,
+        excluded_apps: ["C:\\Program Files\\Windows\\NOTEPAD.EXE"],
+        ..Config.default()
+    }
+    eng.reload_config(updated)
+
+    assert eng.config.step_size == 240
+    assert eng.config.animation_ms == 80u32
+    assert eng.config.tick_hz == 60u32
+    assert eng.config.curve == .ExpoOut
+    assert eng.config.excluded_apps == ["notepad.exe"]
+
+    // New exclusions apply immediately: notepad.exe is now passed, chrome.exe is now captured with step_size=240.
+    assert eng.on_wheel(120, false, 0u32, 0u64, 10_000u64, "C:\\Windows\\System32\\notepad.exe") == ACTION_PASS
+    assert eng.on_wheel(120, false, 0u32, 0u64, 10_000u64, "chrome.exe") == ACTION_SWALLOW_AND_TICK
+
+    let now = 10_000u64
+    for _ in 0..40u64 {
+        now += 8_333u64
+        let out = eng.on_tick(now)
+        total_v += out.emit_vertical.to_i64()
+        if out.status == TICK_IDLE {
+            break
+        }
+    }
+    // In-flight 120 + reloaded 240 = exact 360.
+    assert total_v == 360
+    assert eng.emitted_v_sum == 360
+}
+
+test "reload_config_json applies valid JSON and leaves prior config intact on invalid JSON" {
+    let eng = ScrollEngine.new(.Smooth, Config.default())
+    let valid_json = "{\"step_size\":300,\"animation_ms\":100,\"tick_hz\":144,\"curve\":\"QuintOut\",\"excluded_apps\":[\"MyApp.EXE\"]}"
+    eng.reload_config_json(valid_json)?
+    assert eng.config.step_size == 300
+    assert eng.config.animation_ms == 100u32
+    assert eng.config.tick_hz == 144u32
+    assert eng.config.curve == .QuintOut
+    assert eng.config.excluded_apps == ["myapp.exe"]
+
+    let saved = eng.config.clone()
+    let failed = try {
+        eng.reload_config_json("{not valid json")?
+        false
+    } catch {
+        std.json.Bad { .. } => true,
+    }
+    assert failed
+    assert eng.config == saved
+}

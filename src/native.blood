@@ -14,15 +14,15 @@ pub struct RawWheelEvent {
     pub time_us: u64
 }
 
-/// Matches `ssb_hook_context_t` in `native/include/ssb_hook.h` (24 bytes, explicit reserved field).
-/// Passed strictly call-scoped into `ssb_hook_run` / `ssb_test_run_scripted`.
+/// Matches `ssb_hook_context_t` in `native/include/ssb_hook.h` (24 bytes, no padding).
+/// Passed strictly call-scoped into `ssb_hook_run` / `ssb_test_run_scripted` / `ssb_test_trigger_reload`.
 @repr(C) @derive(Copy, Eq, Show)
 pub struct HookContext {
     pub state_handle: u64
     pub emit_vertical: i32
     pub emit_horizontal: i32
     pub log_events: u32
-    pub reserved: u32
+    pub tick_interval_us: u32
 }
 
 /// Return codes matching `SSB_OK` / `SSB_ERR_*` in `native/include/ssb_hook.h`.
@@ -33,12 +33,20 @@ pub const SSB_ERR_TIMER: i32 = 3
 pub const SSB_ERR_SEND_INPUT: i32 = 4
 pub const SSB_ERR_BUSY: i32 = 5
 
+/// Return codes matching `SSB_RELOAD_*` in `native/include/ssb_hook.h`.
+pub const SSB_RELOAD_OK: i32 = 0
+pub const SSB_RELOAD_ERR_UTF8: i32 = 1
+pub const SSB_RELOAD_ERR_JSON: i32 = 2
+pub const SSB_RELOAD_ERR_STATE: i32 = 3
+
 /// Native hook service backed by `native/win/hook_win.c` on Windows and `hook_stub.c` elsewhere.
 pub extern service NativeHook {
     fn is_supported() -> u32 = "ssb_is_supported"
     fn run_hook(
         on_wheel: fn(RawWheelEvent, [u8], mut HookContext) -> i32,
         on_tick: fn(u64, mut HookContext) -> i32,
+        on_reload: fn([u8], mut [u8], mut u32, mut HookContext) -> i32,
+        config_path: [u8],
         mut ctx: HookContext,
         tick_interval_us: u32,
     ) -> i32 = "ssb_hook_run"
@@ -55,6 +63,22 @@ pub extern service NativeHook {
         mut out_v_sum: i32,
         mut out_h_sum: i32,
     ) -> i32 = "ssb_test_run_scripted"
+    fn trigger_reload(
+        json_bytes: [u8],
+        on_reload: fn([u8], mut [u8], mut u32, mut HookContext) -> i32,
+        mut ctx: HookContext,
+        mut err_buf: [u8],
+        mut out_err_len: u32,
+    ) -> i32 = "ssb_test_trigger_reload"
+}
+
+priv fn write_err_msg(mut err_buf: [u8], mut out_err_len: u32, msg: str) {
+    let bytes = std.bytes.of_str(msg)
+    let limit = if bytes.len() < err_buf.len() { bytes.len() } else { err_buf.len() }
+    for i in 0..limit {
+        err_buf[i] = bytes[i]
+    }
+    out_err_len = limit.to_u32()
 }
 
 /// Pure C->Blood wheel callback. Reads/mutates `ScrollEngine` stored in `std.hot`.
@@ -86,8 +110,56 @@ pub fn tick_callback(now_us: u64, mut ctx: HookContext) -> i32 {
     out.status
 }
 
+/// Pure C->Blood config reload callback. Validates UTF-8 + JSON before swapping `ScrollEngine.config`.
+pub fn reload_callback(
+    json_bytes: [u8],
+    mut err_buf: [u8],
+    mut out_err_len: u32,
+    mut ctx: HookContext,
+) -> i32 {
+    out_err_len = 0u32
+    let text = try {
+        std.bytes.to_str(json_bytes)?
+    } catch {
+        std.Malformed { .. } => {
+            write_err_msg(mut err_buf, mut out_err_len, "config is not valid UTF-8")
+            return SSB_RELOAD_ERR_UTF8
+        }
+    }
+    let err_msg = ""
+    let updated = std.hot.try_with_box_mut<ScrollEngine, Option<u32>>(ctx.state_handle) { mut eng =>
+        try {
+            eng.reload_config_json(text)?
+            .Some(eng.config.tick_interval_us())
+        } catch {
+            e => {
+                err_msg = e.format()
+                .None
+            }
+        }
+    }
+    match updated {
+        .Some(.Some(tick_us)) => {
+            ctx.tick_interval_us = tick_us
+            SSB_RELOAD_OK
+        }
+        .Some(.None) => {
+            write_err_msg(mut err_buf, mut out_err_len, err_msg)
+            SSB_RELOAD_ERR_JSON
+        }
+        .None => {
+            write_err_msg(mut err_buf, mut out_err_len, "engine state handle unavailable")
+            SSB_RELOAD_ERR_STATE
+        }
+    }
+}
+
 /// Runs the native hook loop with `engine` stored safely inside `std.hot` for the call lifetime.
-pub fn run_live_hook(move engine: ScrollEngine, log_events: bool) -> i32 needs { NativeHook } {
+pub fn run_live_hook(
+    move engine: ScrollEngine,
+    config_path: Option<str>,
+    log_events: bool,
+) -> i32 needs { NativeHook } {
     let tick_us = engine.config.tick_interval_us()
     let handle = match std.hot.try_box_new<ScrollEngine>(move engine) {
         .Ok(h) => h,
@@ -99,15 +171,19 @@ pub fn run_live_hook(move engine: ScrollEngine, log_events: bool) -> i32 needs {
         emit_vertical: 0,
         emit_horizontal: 0,
         log_events: if log_events { 1u32 } else { 0u32 },
-        reserved: 0u32,
+        tick_interval_us: tick_us,
     }
-    NativeHook.run_hook(wheel_callback, tick_callback, mut ctx, tick_us)
+    let path_bytes = match config_path {
+        .Some(p) => std.bytes.of_str(p),
+        .None => [],
+    }
+    NativeHook.run_hook(wheel_callback, tick_callback, reload_callback, path_bytes, mut ctx, tick_us)
 }
 
 /// Injectable hook runtime backend so CLI tests can exercise live-mode flows without OS hooks.
 pub service HookBackend {
     fn is_supported() -> bool
-    fn run(move engine: ScrollEngine, log_events: bool) -> i32
+    fn run(move engine: ScrollEngine, config_path: Option<str>, log_events: bool) -> i32
 }
 
 /// Production `HookBackend` backed by `NativeHook`.
@@ -115,7 +191,7 @@ pub layer NativeHookBackend: HookBackend needs { NativeHook } {
     fn is_supported() -> bool {
         NativeHook.is_supported() != 0u32
     }
-    fn run(move engine: ScrollEngine, log_events: bool) -> i32 {
-        run_live_hook(move engine, log_events)
+    fn run(move engine: ScrollEngine, config_path: Option<str>, log_events: bool) -> i32 {
+        run_live_hook(move engine, config_path, log_events)
     }
 }

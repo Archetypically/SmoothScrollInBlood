@@ -579,6 +579,9 @@ static DWORD WINAPI hook_worker_proc(LPVOID param) {
     args->rc = ssb_hook_run(
         lifecycle_wheel_cb,
         lifecycle_tick_cb,
+        NULL,
+        NULL,
+        0u,
         &args->ctx,
         args->tick_interval_us
     );
@@ -651,9 +654,9 @@ static void test_hook_run_and_concurrent_stop_lifecycle(void) {
     ssb_hook_context_t main_ctx;
     memset(&main_ctx, 0, sizeof(main_ctx));
 
-    CHECK(ssb_hook_run(NULL, lifecycle_tick_cb, &main_ctx, 8333u) == SSB_ERR_HOOK);
-    CHECK(ssb_hook_run(lifecycle_wheel_cb, NULL, &main_ctx, 8333u) == SSB_ERR_HOOK);
-    CHECK(ssb_hook_run(lifecycle_wheel_cb, lifecycle_tick_cb, NULL, 8333u) == SSB_ERR_HOOK);
+    CHECK(ssb_hook_run(NULL, lifecycle_tick_cb, NULL, NULL, 0u, &main_ctx, 8333u) == SSB_ERR_HOOK);
+    CHECK(ssb_hook_run(lifecycle_wheel_cb, NULL, NULL, NULL, 0u, &main_ctx, 8333u) == SSB_ERR_HOOK);
+    CHECK(ssb_hook_run(lifecycle_wheel_cb, lifecycle_tick_cb, NULL, NULL, 0u, NULL, 8333u) == SSB_ERR_HOOK);
     CHECK(InterlockedCompareExchange(&g_active_tid, 0, 0) == 0);
 
     /* Cycle 1: settled worker loop, concurrent SSB_ERR_BUSY, then stop. */
@@ -668,7 +671,7 @@ static void test_hook_run_and_concurrent_stop_lifecycle(void) {
         CHECK(WaitForSingleObject(t1, 0u) == WAIT_TIMEOUT);
 
         Sleep(20u);
-        int32_t busy_rc = ssb_hook_run(lifecycle_wheel_cb, lifecycle_tick_cb, &main_ctx, 8333u);
+        int32_t busy_rc = ssb_hook_run(lifecycle_wheel_cb, lifecycle_tick_cb, NULL, NULL, 0u, &main_ctx, 8333u);
         CHECK_MSG(busy_rc == SSB_ERR_BUSY, "busy_rc=%" PRId32, busy_rc);
         CHECK(t_on_wheel == NULL);
         CHECK(t_ctx == NULL);
@@ -689,6 +692,256 @@ static void test_hook_run_and_concurrent_stop_lifecycle(void) {
     }
 }
 
+static bool write_all_bytes_w(const wchar_t *path, const char *data, size_t len) {
+    HANDLE fh = CreateFileW(
+        path,
+        GENERIC_WRITE,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+        NULL,
+        CREATE_ALWAYS,
+        FILE_ATTRIBUTE_NORMAL,
+        NULL
+    );
+    if (fh == INVALID_HANDLE_VALUE) {
+        return false;
+    }
+    DWORD written = 0u;
+    bool ok = len == 0u || (WriteFile(fh, data, (DWORD)len, &written, NULL) && written == (DWORD)len);
+    (void)CloseHandle(fh);
+    return ok;
+}
+
+static bool capture_reload_to(
+    ssb_config_watcher_t *w,
+    ssb_reload_cb_t on_reload,
+    ssb_hook_context_t *ctx,
+    int32_t *out_rc,
+    char *out_buf,
+    size_t out_cap,
+    char *err_buf,
+    size_t err_cap
+) {
+    out_buf[0] = '\0';
+    err_buf[0] = '\0';
+    int out_fds[2];
+    int err_fds[2];
+    if (_pipe(out_fds, 4096u, _O_BINARY) != 0) {
+        return false;
+    }
+    if (_pipe(err_fds, 4096u, _O_BINARY) != 0) {
+        (void)_close(out_fds[0]);
+        (void)_close(out_fds[1]);
+        return false;
+    }
+    FILE *out_fp = _fdopen(out_fds[1], "wb");
+    FILE *err_fp = _fdopen(err_fds[1], "wb");
+    if (!out_fp || !err_fp) {
+        if (out_fp) { (void)fclose(out_fp); } else { (void)_close(out_fds[1]); }
+        if (err_fp) { (void)fclose(err_fp); } else { (void)_close(err_fds[1]); }
+        (void)_close(out_fds[0]);
+        (void)_close(err_fds[0]);
+        return false;
+    }
+
+    *out_rc = ssb_config_watcher_try_reload_to(w, on_reload, ctx, out_fp, err_fp);
+    (void)fclose(out_fp);
+    (void)fclose(err_fp);
+
+    int n_out = _read(out_fds[0], out_buf, (unsigned int)(out_cap - 1u));
+    int n_err = _read(err_fds[0], err_buf, (unsigned int)(err_cap - 1u));
+    (void)_close(out_fds[0]);
+    (void)_close(err_fds[0]);
+    if (n_out > 0) { out_buf[n_out] = '\0'; }
+    if (n_err > 0) { err_buf[n_err] = '\0'; }
+    return true;
+}
+
+static volatile LONG g_reload_calls = 0;
+static volatile LONG g_reload_ok = 0;
+static volatile LONG g_reload_err = 0;
+
+static int32_t test_reload_cb(
+    const uint8_t *json_ptr,
+    size_t json_len,
+    uint8_t *err_buf,
+    size_t err_cap,
+    uint32_t *out_err_len,
+    ssb_hook_context_t *ctx
+) {
+    (void)InterlockedIncrement(&g_reload_calls);
+    if (!json_ptr || json_len == 0u || json_ptr[0] != '{' || json_ptr[json_len - 1u] != '}') {
+        static const char k_msg[] = "invalid JSON payload";
+        size_t copy_len = sizeof(k_msg) - 1u;
+        if (err_buf && err_cap > 0u) {
+            if (copy_len > err_cap) {
+                copy_len = err_cap;
+            }
+            memcpy(err_buf, k_msg, copy_len);
+            if (out_err_len) {
+                *out_err_len = (uint32_t)copy_len;
+            }
+        }
+        (void)InterlockedIncrement(&g_reload_err);
+        return SSB_RELOAD_ERR_JSON;
+    }
+    if (ctx) {
+        ctx->tick_interval_us = 4166u;
+    }
+    if (out_err_len) {
+        *out_err_len = 0u;
+    }
+    (void)InterlockedIncrement(&g_reload_ok);
+    return SSB_RELOAD_OK;
+}
+
+typedef struct {
+    ssb_hook_context_t ctx;
+    const uint8_t *config_path;
+    size_t config_path_len;
+    int32_t rc;
+} reload_worker_args_t;
+
+static DWORD WINAPI reload_worker_proc(LPVOID param) {
+    reload_worker_args_t *args = (reload_worker_args_t *)param;
+    args->rc = ssb_hook_run(
+        lifecycle_wheel_cb,
+        lifecycle_tick_cb,
+        test_reload_cb,
+        args->config_path,
+        args->config_path_len,
+        &args->ctx,
+        8333u
+    );
+    return 0u;
+}
+
+static void test_config_watcher_live_reload(void) {
+    wchar_t temp_root[MAX_PATH];
+    DWORD tr_len = GetTempPathW(MAX_PATH, temp_root);
+    CHECK(tr_len > 0u && tr_len < MAX_PATH);
+
+    wchar_t temp_dir[MAX_PATH];
+    int dn = swprintf(
+        temp_dir,
+        MAX_PATH,
+        L"%sssbs_reload_test_%lu",
+        temp_root,
+        (unsigned long)GetCurrentProcessId()
+    );
+    CHECK(dn > 0);
+    (void)CreateDirectoryW(temp_dir, NULL);
+
+    wchar_t cfg_wide[MAX_PATH];
+    int fn = swprintf(cfg_wide, MAX_PATH, L"%s\\config.json", temp_dir);
+    CHECK(fn > 0);
+
+    char cfg_utf8[SSB_CONFIG_DISPLAY_MAX];
+    int u8_len = WideCharToMultiByte(
+        CP_UTF8, 0u, cfg_wide, -1, cfg_utf8, (int)sizeof(cfg_utf8), NULL, NULL
+    );
+    CHECK(u8_len > 1);
+    size_t cfg_utf8_len = (size_t)(u8_len - 1);
+
+    /* Direct watcher helper checks: parent dir, valid reload, unchanged skip, invalid JSON, missing file. */
+    wchar_t root_parent[16];
+    CHECK(ssb_extract_parent_dir(L"C:\\config.json", root_parent, 16u));
+    CHECK(wcscmp(root_parent, L"C:\\") == 0);
+
+    const char *v1 = "{\"step_size\":120}";
+    const char *v2 = "{\"step_size\":240}";
+    const char *bad = "{not json";
+    CHECK(write_all_bytes_w(cfg_wide, v1, strlen(v1)));
+
+    ssb_config_watcher_t w;
+    ssb_config_watcher_init(&w, (const uint8_t *)cfg_utf8, cfg_utf8_len, stderr);
+    CHECK(w.active);
+    CHECK(w.has_last_seen);
+
+    ssb_hook_context_t ctx;
+    memset(&ctx, 0, sizeof(ctx));
+    ctx.tick_interval_us = 8333u;
+    (void)InterlockedExchange(&g_reload_calls, 0);
+    (void)InterlockedExchange(&g_reload_ok, 0);
+    (void)InterlockedExchange(&g_reload_err, 0);
+
+    int32_t rc = 0;
+    char out_buf[1024];
+    char err_buf[1024];
+
+    /* Unchanged content does not invoke callback. */
+    CHECK(capture_reload_to(&w, test_reload_cb, &ctx, &rc, out_buf, sizeof(out_buf), err_buf, sizeof(err_buf)));
+    CHECK(rc == SSB_RELOAD_OK);
+    CHECK(InterlockedCompareExchange(&g_reload_calls, 0, 0) == 0);
+
+    /* Valid edit invokes callback and updates tick_interval_us. */
+    CHECK(write_all_bytes_w(cfg_wide, v2, strlen(v2)));
+    CHECK(capture_reload_to(&w, test_reload_cb, &ctx, &rc, out_buf, sizeof(out_buf), err_buf, sizeof(err_buf)));
+    CHECK(rc == SSB_RELOAD_OK);
+    CHECK(InterlockedCompareExchange(&g_reload_calls, 0, 0) == 1);
+    CHECK(InterlockedCompareExchange(&g_reload_ok, 0, 0) == 1);
+    CHECK(ctx.tick_interval_us == 4166u);
+    CHECK(strstr(out_buf, "reloaded config") != NULL);
+
+    /* Invalid edit logs clear diagnostic to stderr and keeps previous tick_interval_us. */
+    CHECK(write_all_bytes_w(cfg_wide, bad, strlen(bad)));
+    CHECK(capture_reload_to(&w, test_reload_cb, &ctx, &rc, out_buf, sizeof(out_buf), err_buf, sizeof(err_buf)));
+    CHECK(rc == SSB_RELOAD_ERR_JSON);
+    CHECK(InterlockedCompareExchange(&g_reload_err, 0, 0) == 1);
+    CHECK(ctx.tick_interval_us == 4166u);
+    CHECK(strstr(err_buf, "keeping previous config") != NULL);
+
+    /* Missing file logs read error diagnostic without crashing. */
+    CHECK(DeleteFileW(cfg_wide));
+    CHECK(capture_reload_to(&w, test_reload_cb, &ctx, &rc, out_buf, sizeof(out_buf), err_buf, sizeof(err_buf)));
+    CHECK(rc == -1);
+    CHECK(strstr(err_buf, "unable to read file") != NULL);
+    ssb_config_watcher_close(&w);
+
+    /* Live hook loop wakes MsgWaitForMultipleObjectsEx on file edits and survives invalid JSON. */
+    CHECK(write_all_bytes_w(cfg_wide, v1, strlen(v1)));
+    (void)InterlockedExchange(&g_reload_calls, 0);
+    (void)InterlockedExchange(&g_reload_ok, 0);
+    (void)InterlockedExchange(&g_reload_err, 0);
+
+    reload_worker_args_t rargs;
+    memset(&rargs, 0, sizeof(rargs));
+    rargs.ctx.tick_interval_us = 8333u;
+    rargs.config_path = (const uint8_t *)cfg_utf8;
+    rargs.config_path_len = cfg_utf8_len;
+    rargs.rc = -1;
+
+    HANDLE th = CreateThread(NULL, 0u, reload_worker_proc, &rargs, 0u, NULL);
+    CHECK(th != NULL);
+    if (th != NULL) {
+        CHECK(wait_for_active_tid(th, 5000u));
+        Sleep(50u);
+
+        CHECK(write_all_bytes_w(cfg_wide, v2, strlen(v2)));
+        ULONGLONG start_ms = GetTickCount64();
+        while (GetTickCount64() - start_ms < 3000u && InterlockedCompareExchange(&g_reload_ok, 0, 0) < 1) {
+            Sleep(15u);
+        }
+        CHECK_MSG(InterlockedCompareExchange(&g_reload_ok, 0, 0) >= 1, "ok=%ld", (long)InterlockedCompareExchange(&g_reload_ok, 0, 0));
+        CHECK_MSG(rargs.ctx.tick_interval_us == 4166u, "tick_us=%" PRIu32, rargs.ctx.tick_interval_us);
+
+        CHECK(write_all_bytes_w(cfg_wide, bad, strlen(bad)));
+        start_ms = GetTickCount64();
+        while (GetTickCount64() - start_ms < 3000u && InterlockedCompareExchange(&g_reload_err, 0, 0) < 1) {
+            Sleep(15u);
+        }
+        CHECK_MSG(InterlockedCompareExchange(&g_reload_err, 0, 0) >= 1, "err=%ld", (long)InterlockedCompareExchange(&g_reload_err, 0, 0));
+        CHECK(WaitForSingleObject(th, 0u) == WAIT_TIMEOUT);
+
+        ssb_hook_stop();
+        CHECK(WaitForSingleObject(th, 5000u) == WAIT_OBJECT_0);
+        (void)CloseHandle(th);
+        CHECK_MSG(rargs.rc == SSB_OK, "rc=%" PRId32, rargs.rc);
+    }
+
+    (void)DeleteFileW(cfg_wide);
+    (void)RemoveDirectoryW(temp_dir);
+}
+
 int main(void) {
     test_now_us_monotonic_and_non_overflow();
     test_proc_cache_hit_ttl_and_eviction();
@@ -696,11 +949,12 @@ int main(void) {
     test_modifier_flags_capture();
     test_mouse_proc_inject_fast_path_and_dispatch();
     test_hook_run_and_concurrent_stop_lifecycle();
+    test_config_watcher_live_reload();
 
     if (g_failures != 0) {
         fprintf(stderr, "hook_win_tests: %d failure(s)\n", g_failures);
         return 1;
     }
-    fprintf(stdout, "hook_win_tests: all 6 suites passed\n");
+    fprintf(stdout, "hook_win_tests: all 7 suites passed\n");
     return 0;
 }

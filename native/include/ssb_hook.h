@@ -30,6 +30,12 @@ extern "C" {
 #define SSB_TICK_WAIT 1
 #define SSB_TICK_NOW  2
 
+/* Return codes from on_reload callback. */
+#define SSB_RELOAD_OK        0
+#define SSB_RELOAD_ERR_UTF8  1
+#define SSB_RELOAD_ERR_JSON  2
+#define SSB_RELOAD_ERR_STATE 3
+
 /* Return codes from ssb_hook_run / ssb_send_wheel. */
 #define SSB_OK              0
 #define SSB_ERR_UNSUPPORTED 1
@@ -50,14 +56,14 @@ typedef struct {
     uint64_t time_us;
 } ssb_raw_wheel_event_t;
 
-/* Matches Blood @repr(C) HookContext (24 bytes, explicit reserved field).
- * Strictly call-scoped to ssb_hook_run / ssb_test_run_scripted. */
+/* Matches Blood @repr(C) HookContext (24 bytes, no padding).
+ * Strictly call-scoped to ssb_hook_run / ssb_test_run_scripted / ssb_test_trigger_reload. */
 typedef struct {
     uint64_t state_handle;
     int32_t  emit_vertical;
     int32_t  emit_horizontal;
     uint32_t log_events;
-    uint32_t reserved;
+    uint32_t tick_interval_us;
 } ssb_hook_context_t;
 
 typedef int32_t (*ssb_wheel_cb_t)(
@@ -72,11 +78,23 @@ typedef int32_t (*ssb_tick_cb_t)(
     ssb_hook_context_t *ctx
 );
 
+typedef int32_t (*ssb_reload_cb_t)(
+    const uint8_t *json_ptr,
+    size_t json_len,
+    uint8_t *err_buf,
+    size_t err_cap,
+    uint32_t *out_err_len,
+    ssb_hook_context_t *ctx
+);
+
 uint32_t ssb_is_supported(void);
 
 int32_t ssb_hook_run(
     ssb_wheel_cb_t on_wheel,
     ssb_tick_cb_t on_tick,
+    ssb_reload_cb_t on_reload,
+    const uint8_t *config_path_ptr,
+    size_t config_path_len,
     ssb_hook_context_t *ctx,
     uint32_t tick_interval_us
 );
@@ -99,6 +117,16 @@ int32_t ssb_test_run_scripted(
     size_t out_actions_len,
     int32_t *out_v_sum,
     int32_t *out_h_sum
+);
+
+int32_t ssb_test_trigger_reload(
+    const uint8_t *json_ptr,
+    size_t json_len,
+    ssb_reload_cb_t on_reload,
+    ssb_hook_context_t *ctx,
+    uint8_t *err_buf,
+    size_t err_cap,
+    uint32_t *out_err_len
 );
 
 #ifdef __cplusplus
