@@ -41,7 +41,7 @@ jobs:
         run: task verify
 
   windows:
-    name: Windows x64 (check, lint, test, build, smoke)
+    name: Windows x64 (check, lint, test, win-native, build, smoke)
     runs-on: windows-2025
     timeout-minutes: 30
     defaults:
@@ -116,7 +116,7 @@ jobs:
           test -f "$tmp_u/task/task.exe"
           printf '%s\n' "$(cygpath -w "$tmp_u/task")" >> "$GITHUB_PATH"
 
-      - name: Run check, lint, test, build, and smoke checks
+      - name: Run check, lint, test, win-native, build, and smoke checks
         run: |
           set -euo pipefail
           blood --version
@@ -124,6 +124,7 @@ jobs:
           task check
           task lint
           task test
+          task test:win-native
           task smoke
 
       - name: Generate SHA-256 checksum for smoothscroll.exe
