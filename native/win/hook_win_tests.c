@@ -575,6 +575,30 @@ static void check_worker_cleaned_up(const hook_worker_args_t *args) {
     );
 }
 
+static void init_worker_args(hook_worker_args_t *args, uint32_t tick_interval_us) {
+    memset(args, 0, sizeof(*args));
+    args->tick_interval_us = tick_interval_us;
+    args->rc = -1;
+    args->tls_on_wheel_after = lifecycle_wheel_cb;
+    args->tls_ctx_after = &args->ctx;
+    args->tls_need_tick_after = true;
+    args->active_tid_after = -1;
+}
+
+static void stop_and_join_worker(HANDLE thread, const hook_worker_args_t *args) {
+    ssb_hook_stop();
+    DWORD wait_rc = WaitForSingleObject(thread, 5000u);
+    CHECK_MSG(wait_rc == WAIT_OBJECT_0, "wait_rc=%lu", (unsigned long)wait_rc);
+    if (wait_rc != WAIT_OBJECT_0) {
+        ssb_hook_stop();
+        wait_rc = WaitForSingleObject(thread, 1000u);
+    }
+    (void)CloseHandle(thread);
+    if (wait_rc == WAIT_OBJECT_0) {
+        check_worker_cleaned_up(args);
+    }
+}
+
 static void test_hook_run_and_concurrent_stop_lifecycle(void) {
     CHECK(ssb_is_supported() == 1u);
     CHECK(ssb_send_wheel(0, 0u) == SSB_OK);
@@ -594,13 +618,7 @@ static void test_hook_run_and_concurrent_stop_lifecycle(void) {
 
     /* Cycle 1: settled worker loop, concurrent SSB_ERR_BUSY, then stop. */
     hook_worker_args_t args1;
-    memset(&args1, 0, sizeof(args1));
-    args1.tick_interval_us = 8333u;
-    args1.rc = -1;
-    args1.tls_on_wheel_after = lifecycle_wheel_cb;
-    args1.tls_ctx_after = &args1.ctx;
-    args1.tls_need_tick_after = true;
-    args1.active_tid_after = -1;
+    init_worker_args(&args1, 8333u);
 
     HANDLE t1 = CreateThread(NULL, 0u, hook_worker_proc, &args1, 0u, NULL);
     CHECK(t1 != NULL);
@@ -615,40 +633,19 @@ static void test_hook_run_and_concurrent_stop_lifecycle(void) {
         CHECK(t_on_wheel == NULL);
         CHECK(t_ctx == NULL);
 
-        ssb_hook_stop();
-        DWORD wait_rc = WaitForSingleObject(t1, 5000u);
-        if (wait_rc != WAIT_OBJECT_0) {
-            ssb_hook_stop();
-        }
-        CHECK_MSG(wait_rc == WAIT_OBJECT_0, "wait_rc=%lu", (unsigned long)wait_rc);
-        (void)CloseHandle(t1);
-        check_worker_cleaned_up(&args1);
+        stop_and_join_worker(t1, &args1);
     }
 
     /* Cycle 2: immediate concurrent stop as soon as g_active_tid is published, proving re-entry. */
     hook_worker_args_t args2;
-    memset(&args2, 0, sizeof(args2));
-    args2.tick_interval_us = 8333u;
-    args2.rc = -1;
-    args2.tls_on_wheel_after = lifecycle_wheel_cb;
-    args2.tls_ctx_after = &args2.ctx;
-    args2.tls_need_tick_after = true;
-    args2.active_tid_after = -1;
+    init_worker_args(&args2, 8333u);
 
     HANDLE t2 = CreateThread(NULL, 0u, hook_worker_proc, &args2, 0u, NULL);
     CHECK(t2 != NULL);
     if (t2 != NULL) {
         bool started = wait_for_active_tid(t2, 5000u);
         CHECK(started);
-        ssb_hook_stop();
-
-        DWORD wait_rc = WaitForSingleObject(t2, 5000u);
-        if (wait_rc != WAIT_OBJECT_0) {
-            ssb_hook_stop();
-        }
-        CHECK_MSG(wait_rc == WAIT_OBJECT_0, "wait_rc=%lu", (unsigned long)wait_rc);
-        (void)CloseHandle(t2);
-        check_worker_cleaned_up(&args2);
+        stop_and_join_worker(t2, &args2);
     }
 }
 
