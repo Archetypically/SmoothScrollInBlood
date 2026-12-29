@@ -103,3 +103,19 @@ pub fn run_live_hook(move engine: ScrollEngine, log_events: bool) -> i32 needs {
     }
     NativeHook.run_hook(wheel_callback, tick_callback, mut ctx, tick_us)
 }
+
+/// Injectable hook runtime backend so CLI tests can exercise live-mode flows without OS hooks.
+pub service HookBackend {
+    fn is_supported() -> bool
+    fn run(move engine: ScrollEngine, log_events: bool) -> i32
+}
+
+/// Production `HookBackend` backed by `NativeHook`.
+pub layer NativeHookBackend: HookBackend needs { NativeHook } {
+    fn is_supported() -> bool {
+        NativeHook.is_supported() != 0u32
+    }
+    fn run(move engine: ScrollEngine, log_events: bool) -> i32 {
+        run_live_hook(move engine, log_events)
+    }
+}

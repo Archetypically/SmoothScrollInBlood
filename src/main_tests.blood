@@ -1,5 +1,37 @@
 namespace smoothscroll
 
+priv layer FakeSupportedHook: HookBackend {
+    fn is_supported() -> bool { true }
+    fn run(move _engine: ScrollEngine, _log_events: bool) -> i32 { SSB_OK }
+}
+
+priv layer FakeUnsupportedHook: HookBackend {
+    fn is_supported() -> bool { false }
+    fn run(move _engine: ScrollEngine, _log_events: bool) -> i32 { SSB_ERR_UNSUPPORTED }
+}
+
+priv fn seed_host_env() needs { std.sys.Env.TestControl } {
+    std.sys.Env.Test.set("APPDATA", "C:\\Users\\alice\\AppData\\Roaming")
+    std.sys.Env.Test.set("HOME", "/home/alice")
+}
+
+priv fn assert_memfs_empty() needs { std.sys.Fs, std.test.Asserts } fails { std.sys.IoError } {
+    assert std.sys.Fs.list(".")?.is_empty()
+    assert std.sys.Fs.list("/")?.is_empty()
+}
+
+priv fn ensure_parent_dir(path: str, flavor: std.path.PathFlavor) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let parent_res = try std.path.parent_in(flavor, path)
+    if parent_res is .Ok(parent) && !parent.is_empty() {
+        std.sys.Fs.make_dir_all(parent)?
+    }
+}
+
+priv fn write_parent_and_text(path: str, flavor: std.path.PathFlavor, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    ensure_parent_dir(path, flavor)?
+    std.sys.write_text(path, text)?
+}
+
 test "parse_mode accepts names and spike numbers" {
     assert parse_mode("observe") == .Some(.Observe)
     assert parse_mode("1") == .Some(.Observe)
@@ -12,27 +44,240 @@ test "parse_mode accepts names and spike numbers" {
     assert parse_mode("C:\\smooth") == .None
 }
 
-test "CLI --version prints version and exits 0" {
-    provide { std.sys.Stdio.Capture, std.sys.MemFs, NativeHook } {
+test "default_config_path_for resolves Windows APPDATA path" {
+    provide { std.sys.Env.Test } {
+        std.sys.Env.Test.set("HOME", "/home/alice")
+        std.sys.Env.Test.set("XDG_CONFIG_HOME", "/xdg")
+        assert default_config_path_for(.Windows) == .None
+
+        std.sys.Env.Test.set("APPDATA", "")
+        assert default_config_path_for(.Windows) == .None
+
+        std.sys.Env.Test.set("APPDATA", "C:\\Users\\alice\\AppData\\Roaming")
+        assert default_config_path_for(.Windows) == .Some("C:\\Users\\alice\\AppData\\Roaming\\SmoothScrollInBlood\\config.json")
+
+        std.sys.Env.Test.set("APPDATA", "C:\\Users\\alice\\AppData\\Roaming\\")
+        assert default_config_path_for(.Windows) == .Some("C:\\Users\\alice\\AppData\\Roaming\\SmoothScrollInBlood\\config.json")
+    }
+}
+
+test "default_config_path_for resolves POSIX XDG_CONFIG_HOME and HOME fallbacks" {
+    provide { std.sys.Env.Test } {
+        std.sys.Env.Test.set("APPDATA", "C:\\Users\\alice\\AppData\\Roaming")
+        assert default_config_path_for(.Posix) == .None
+
+        std.sys.Env.Test.set("HOME", "")
+        std.sys.Env.Test.set("XDG_CONFIG_HOME", "")
+        assert default_config_path_for(.Posix) == .None
+
+        std.sys.Env.Test.set("HOME", "/home/alice")
+        assert default_config_path_for(.Posix) == .Some("/home/alice/.config/smoothscroll/config.json")
+
+        std.sys.Env.Test.set("HOME", "/home/alice/")
+        assert default_config_path_for(.Posix) == .Some("/home/alice/.config/smoothscroll/config.json")
+
+        std.sys.Env.Test.set("XDG_CONFIG_HOME", "/custom/xdg")
+        assert default_config_path_for(.Posix) == .Some("/custom/xdg/smoothscroll/config.json")
+
+        std.sys.Env.Test.set("XDG_CONFIG_HOME", "/custom/xdg/")
+        assert default_config_path_for(.Posix) == .Some("/custom/xdg/smoothscroll/config.json")
+    }
+}
+
+test "load_or_init_config_for initializes default config on Windows and POSIX first run" {
+    provide { std.sys.Env.Test, std.sys.MemFs } {
+        std.sys.Env.Test.set("APPDATA", "C:\\Users\\alice\\AppData\\Roaming")
+        let win_expected = "C:\\Users\\alice\\AppData\\Roaming\\SmoothScrollInBlood\\config.json"
+
+        let first_win = load_or_init_config_for(.None, true, .Windows)?
+        assert first_win.initialized
+        assert first_win.path == .Some(win_expected.clone())
+        assert first_win.config == Config.default()
+        assert std.sys.Fs.exists(win_expected)?
+        let win_text = std.sys.Fs.read_text(win_expected)?
+        assert win_text.contains("\n")
+        assert Config.from_json(win_text)? == Config.default()
+
+        let second_win = load_or_init_config_for(.None, true, .Windows)?
+        assert !second_win.initialized
+        assert second_win.path == .Some(win_expected.clone())
+        assert std.sys.Fs.read_text(win_expected)? == win_text
+    }
+
+    provide { std.sys.Env.Test, std.sys.MemFs } {
+        std.sys.Env.Test.set("XDG_CONFIG_HOME", "/xdg/config")
+        let xdg_expected = "/xdg/config/smoothscroll/config.json"
+
+        let first_xdg = load_or_init_config_for(.None, true, .Posix)?
+        assert first_xdg.initialized
+        assert first_xdg.path == .Some(xdg_expected.clone())
+        assert first_xdg.config == Config.default()
+        let xdg_text = std.sys.Fs.read_text(xdg_expected)?
+        assert xdg_text.contains("\n")
+        assert Config.from_json(xdg_text)? == Config.default()
+
+        let second_xdg = load_or_init_config_for(.None, true, .Posix)?
+        assert !second_xdg.initialized
+        assert std.sys.Fs.read_text(xdg_expected)? == xdg_text
+    }
+
+    provide { std.sys.Env.Test, std.sys.MemFs } {
+        std.sys.Env.Test.set("HOME", "/home/alice")
+        let home_expected = "/home/alice/.config/smoothscroll/config.json"
+
+        let first_home = load_or_init_config_for(.None, true, .Posix)?
+        assert first_home.initialized
+        assert first_home.path == .Some(home_expected.clone())
+        assert first_home.config == Config.default()
+        assert std.sys.Fs.exists(home_expected)?
+        assert Config.from_json(std.sys.Fs.read_text(home_expected)?)? == Config.default()
+    }
+}
+
+test "load_or_init_config_for preserves existing default config without rewriting" {
+    provide { std.sys.Env.Test, std.sys.MemFs } {
+        std.sys.Env.Test.set("HOME", "/home/alice")
+        let path = "/home/alice/.config/smoothscroll/config.json"
+        let raw = "{\"step_size\": 240, \"excluded_apps\": []}"
+        write_parent_and_text(path, .Posix, raw)?
+
+        let loaded = load_or_init_config_for(.None, true, .Posix)?
+        assert !loaded.initialized
+        assert loaded.path == .Some(path.clone())
+        assert loaded.config.step_size == 240
+        assert loaded.config.excluded_apps.is_empty()
+        assert std.sys.Fs.read_text(path)? == raw
+    }
+}
+
+test "load_or_init_config_for skips disk writes when init_default is false or env is unset" {
+    provide { std.sys.Env.Test, std.sys.MemFs } {
+        std.sys.Env.Test.set("HOME", "/home/alice")
+        let loaded = load_or_init_config_for(.None, false, .Posix)?
+        assert !loaded.initialized
+        assert loaded.path == .Some("/home/alice/.config/smoothscroll/config.json")
+        assert loaded.config == Config.default()
+        assert_memfs_empty()?
+    }
+
+    provide { std.sys.Env.Test, std.sys.MemFs } {
+        let loaded = load_or_init_config_for(.None, true, .Posix)?
+        assert !loaded.initialized
+        assert loaded.path == .None
+        assert loaded.config == Config.default()
+        assert_memfs_empty()?
+    }
+}
+
+test "load_or_init_config_for explicit path overrides missing or corrupt default config" {
+    provide { std.sys.Env.Test, std.sys.MemFs } {
+        std.sys.Env.Test.set("HOME", "/home/alice")
+        let default_path = "/home/alice/.config/smoothscroll/config.json"
+        std.sys.write_text("custom.json", "{\"step_size\":200}")?
+
+        let loaded_missing_default = load_or_init_config_for(.Some("custom.json"), true, .Posix)?
+        assert !loaded_missing_default.initialized
+        assert loaded_missing_default.path == .Some("custom.json")
+        assert loaded_missing_default.config.step_size == 200
+        assert !std.sys.Fs.exists(default_path)?
+
+        let corrupt = "{broken json"
+        write_parent_and_text(default_path, .Posix, corrupt)?
+        let loaded_corrupt_default = load_or_init_config_for(.Some("custom.json"), true, .Posix)?
+        assert !loaded_corrupt_default.initialized
+        assert loaded_corrupt_default.config.step_size == 200
+        assert std.sys.Fs.read_text(default_path)? == corrupt
+    }
+}
+
+test "load_or_init_config_for propagates missing explicit file and corrupt default without overwriting" {
+    provide { std.sys.Env.Test, std.sys.MemFs } {
+        std.sys.Env.Test.set("HOME", "/home/alice")
+        let failed = try {
+            let _ = load_or_init_config_for(.Some("missing.json"), true, .Posix)?
+            false
+        } catch {
+            std.sys.IoError { kind: .NotFound, .. } => true,
+            _ => ?,
+        }
+        assert failed
+        assert_memfs_empty()?
+    }
+
+    provide { std.sys.Env.Test, std.sys.MemFs } {
+        std.sys.Env.Test.set("HOME", "/home/alice")
+        let default_path = "/home/alice/.config/smoothscroll/config.json"
+        let corrupt = "{not valid json"
+        write_parent_and_text(default_path, .Posix, corrupt)?
+
+        let failed = try {
+            let _ = load_or_init_config_for(.None, true, .Posix)?
+            false
+        } catch {
+            std.json.Bad { .. } => true,
+            _ => ?,
+        }
+        assert failed
+        assert std.sys.Fs.read_text(default_path)? == corrupt
+    }
+}
+
+test "CLI --version and --help are side-effect-free" {
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture, std.sys.MemFs, FakeSupportedHook } {
+        seed_host_env()
         let code = run_cli(["--version"])?
         assert code == 0u8
         assert std.sys.Stdio.Capture.stdout_text()? == "smoothscroll 0.1.0 (blood 0.0.26)\n"
+        assert_memfs_empty()?
+    }
+
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture, std.sys.MemFs, FakeSupportedHook } {
+        seed_host_env()
+        let code = run_cli(["--help"])?
+        assert code == 0u8
+        assert std.sys.Stdio.Capture.stdout_text()?.contains("Usage: smoothscroll")
+        assert_memfs_empty()?
     }
 }
 
-test "CLI --dump-config emits valid round-trippable JSON" {
-    provide { std.sys.Stdio.Capture, std.sys.MemFs, NativeHook } {
+test "CLI --dump-config emits defaults without writing files and reads existing default config" {
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture, std.sys.MemFs, FakeSupportedHook } {
+        seed_host_env()
         let code = run_cli(["--dump-config"])?
         assert code == 0u8
         let out = std.sys.Stdio.Capture.stdout_text()?
-        let decoded = Config.from_json(out.trim())?
-        assert decoded == Config.default()
+        assert Config.from_json(out.trim())? == Config.default()
+        assert_memfs_empty()?
+    }
+
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture, std.sys.MemFs, FakeSupportedHook } {
+        seed_host_env()
+        let .Some(default_path) = default_config_path() else {
+            assert false
+            return
+        }
+        let raw = "{\"step_size\": 300}"
+        write_parent_and_text(default_path, std.path.host_flavor(), raw)?
+
+        let code = run_cli(["--dump-config"])?
+        assert code == 0u8
+        let decoded = Config.from_json(std.sys.Stdio.Capture.stdout_text()?.trim())?
+        assert decoded.step_size == 300
+        assert std.sys.Fs.read_text(default_path)? == raw
     }
 }
 
-test "CLI loads config file via --config" {
-    provide { std.sys.Stdio.Capture, std.sys.MemFs, NativeHook } {
+test "CLI loads config file via --config overriding default config" {
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture, std.sys.MemFs, FakeSupportedHook } {
+        seed_host_env()
+        let .Some(default_path) = default_config_path() else {
+            assert false
+            return
+        }
+        let default_raw = "{\"step_size\":99}"
+        write_parent_and_text(default_path, std.path.host_flavor(), default_raw)?
         std.sys.write_text("custom.json", "{\"step_size\":240,\"animation_ms\":120,\"tick_hz\":100,\"curve\":\"QuintOut\",\"smooth_horizontal\":false,\"pass_fine_deltas\":true,\"reverse_cancels\":true,\"excluded_apps\":[]}")?
+
         let code = run_cli(["--config", "custom.json", "--dump-config"])?
         assert code == 0u8
         let decoded = Config.from_json(std.sys.Stdio.Capture.stdout_text()?.trim())?
@@ -41,5 +286,101 @@ test "CLI loads config file via --config" {
         assert !decoded.smooth_horizontal
         assert decoded.pass_ctrl_wheel
         assert !decoded.pass_shift_wheel
+        assert std.sys.Fs.read_text(default_path)? == default_raw
+    }
+}
+
+test "CLI live mode initializes default config on first run and reuses existing config thereafter" {
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture, std.sys.MemFs, FakeSupportedHook } {
+        seed_host_env()
+        let .Some(default_path) = default_config_path() else {
+            assert false
+            return
+        }
+
+        let code = run_cli([])?
+        assert code == 0u8
+        assert std.sys.Fs.exists(default_path)?
+        assert Config.from_json(std.sys.Fs.read_text(default_path)?)? == Config.default()
+        assert std.sys.Stdio.Capture.stdout_text()?.contains("created default config at")
+    }
+
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture, std.sys.MemFs, FakeSupportedHook } {
+        seed_host_env()
+        let .Some(default_path) = default_config_path() else {
+            assert false
+            return
+        }
+        let raw = "{\"step_size\":180}"
+        write_parent_and_text(default_path, std.path.host_flavor(), raw)?
+
+        let code = run_cli([])?
+        assert code == 0u8
+        assert std.sys.Fs.read_text(default_path)? == raw
+        assert !std.sys.Stdio.Capture.stdout_text()?.contains("created default config")
+    }
+}
+
+test "CLI live mode handles explicit config, missing explicit config, and unsupported platform" {
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture, std.sys.MemFs, FakeSupportedHook } {
+        seed_host_env()
+        let .Some(default_path) = default_config_path() else {
+            assert false
+            return
+        }
+        std.sys.write_text("custom.json", "{\"step_size\":150}")?
+
+        let code = run_cli(["--config", "custom.json"])?
+        assert code == 0u8
+        assert !std.sys.Fs.exists(default_path)?
+    }
+
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture, std.sys.MemFs, FakeSupportedHook } {
+        seed_host_env()
+        let code = run_cli(["--config", "missing.json"])?
+        assert code == 1u8
+        assert std.sys.Stdio.Capture.stderr_text()?.contains("missing.json")
+        assert_memfs_empty()?
+    }
+
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture, std.sys.MemFs, FakeUnsupportedHook } {
+        seed_host_env()
+        let code = run_cli([])?
+        assert code == 2u8
+        assert std.sys.Stdio.Capture.stderr_text()?.contains("Windows-only")
+        assert_memfs_empty()?
+    }
+}
+
+test "CLI live mode fails without overwriting corrupt JSON or invalid UTF-8 default config" {
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture, std.sys.MemFs, FakeSupportedHook } {
+        seed_host_env()
+        let .Some(default_path) = default_config_path() else {
+            assert false
+            return
+        }
+        let corrupt = "{bad"
+        write_parent_and_text(default_path, std.path.host_flavor(), corrupt)?
+
+        let code = run_cli([])?
+        assert code == 1u8
+        assert std.sys.Stdio.Capture.stderr_text()?.contains(default_path)
+        assert std.sys.Fs.read_text(default_path)? == corrupt
+    }
+
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture, std.sys.MemFs, FakeSupportedHook } {
+        seed_host_env()
+        let .Some(default_path) = default_config_path() else {
+            assert false
+            return
+        }
+        let bad_utf8: Vec<u8> = [0xFFu8, 0xFEu8, 0x80u8]
+        ensure_parent_dir(default_path, std.path.host_flavor())?
+        std.sys.Fs.write(default_path, bad_utf8)?
+
+        let code = run_cli([])?
+        assert code == 1u8
+        assert std.sys.Stdio.Capture.stderr_text()?.contains(default_path)
+        assert std.sys.Fs.read(default_path)? == bad_utf8
     }
 }

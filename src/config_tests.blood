@@ -85,3 +85,11 @@ test "Config.sanitized and Config.from_json normalize excluded_apps idempotently
     let resanitized = Config.sanitized(decoded)
     assert resanitized == decoded
 }
+
+test "Config.to_pretty_json produces indented round-trippable JSON" {
+    let cfg = Config.default()
+    let pretty = Config.to_pretty_json(cfg)
+    assert pretty.contains("\n")
+    let decoded = Config.from_json(pretty)?
+    assert decoded == cfg
+}

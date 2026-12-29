@@ -68,7 +68,14 @@ On Linux and macOS, live hooking is unsupported (`spike:1`/`2`/`3` exit cleanly 
 
 ## Configuration
 
-Pass a JSON config file with `--config path/to/config.json`, or inspect the defaults with:
+When `--config` is omitted, SmoothScrollInBlood resolves a default JSON config path:
+
+- **Windows:** `%APPDATA%\SmoothScrollInBlood\config.json`
+- **Linux / macOS:** `$XDG_CONFIG_HOME/smoothscroll/config.json` (falling back to `$HOME/.config/smoothscroll/config.json`)
+
+On first run in live hook mode, missing parent directories and a pretty-printed default `config.json` are created automatically. Pass `--config path/to/config.json` to override the default path. Inspection flags (`--version`, `--help`, and `--dump-config`) never create directories or write files to disk.
+
+Inspect the effective configuration with:
 
 ```sh
 task run -- --dump-config

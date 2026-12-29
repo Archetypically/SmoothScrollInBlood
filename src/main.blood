@@ -4,19 +4,31 @@ namespace smoothscroll
 pub const APP_VERSION: str = "0.1.0"
 pub const BLOOD_VERSION: str = "0.0.26"
 
+pub const WIN_CONFIG_DIR: str = "SmoothScrollInBlood"
+pub const POSIX_CONFIG_DIR: str = "smoothscroll"
+pub const CONFIG_FILE_NAME: str = "config.json"
+
 @derive(cli.Command)
 pub struct CliArgs {
     @cli.Command(short: "m", help: "Mode: observe (spike 1), reemit (spike 2), or smooth (spike 3)", default: "smooth")
     pub mode: str
 
-    @cli.Command(short: "c", help: "Path to JSON config file", default: "")
-    pub config: str
+    @cli.Command(short: "c", help: "Path to JSON config file (defaults to standard user config location)")
+    pub config: Option<str> = .None
 
     @cli.Command(help: "Print effective configuration as JSON and exit")
     pub dump_config: bool = false
 
     @cli.Command(short: "V", help: "Print version and exit")
     pub version: bool = false
+}
+
+/// Result of resolving and loading configuration.
+@derive(Eq, Show)
+pub struct LoadedConfig {
+    pub config: Config
+    pub path: Option<str>
+    pub initialized: bool
 }
 
 /// Parses `--mode` text into a `SpikeMode`.
@@ -30,17 +42,105 @@ pub fn parse_mode(text: str) -> Option<SpikeMode> {
     }
 }
 
-/// Loads config from `path`, or returns `Config.default()` when `path` is empty.
-pub fn load_config(path: str) -> Config needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
-    if path.is_empty() {
-        return Config.default()
+/// Resolves the default config file path for the specified `PathFlavor`.
+pub fn default_config_path_for(flavor: std.path.PathFlavor) -> Option<str> needs { std.sys.Env } {
+    match flavor {
+        .Windows => {
+            let .Some(appdata) = std.sys.Env.var_non_empty("APPDATA") else {
+                return .None
+            }
+            let dir = std.path.join_in(.Windows, appdata, WIN_CONFIG_DIR)
+            .Some(std.path.join_in(.Windows, dir, CONFIG_FILE_NAME))
+        }
+        .Posix => {
+            let base = match std.sys.Env.var_non_empty("XDG_CONFIG_HOME") {
+                .Some(xdg) => xdg,
+                .None => {
+                    let .Some(home) = std.sys.Env.var_non_empty("HOME") else {
+                        return .None
+                    }
+                    std.path.join_in(.Posix, home, ".config")
+                }
+            }
+            let dir = std.path.join_in(.Posix, base, POSIX_CONFIG_DIR)
+            .Some(std.path.join_in(.Posix, dir, CONFIG_FILE_NAME))
+        }
     }
+}
+
+/// Resolves the default config file path for the current host OS.
+pub fn default_config_path() -> Option<str> needs { std.sys.Env } {
+    default_config_path_for(std.path.host_flavor())
+}
+
+/// Reads and decodes a JSON configuration file from `path`.
+pub fn load_config_file(path: str) -> Config needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
     let text = std.sys.Fs.read_text(path)?
     Config.from_json(text)?
 }
 
-/// Executes the CLI command with injectable `Stdio`, `Fs`, and `NativeHook` services.
-pub fn run_cli(raw_args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs, NativeHook } fails { std.sys.IoError } {
+priv fn write_default_config(path: str, flavor: std.path.PathFlavor, cfg: Config) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let parent_res = try std.path.parent_in(flavor, path)
+    if parent_res is .Ok(parent) && !parent.is_empty() {
+        std.sys.Fs.make_dir_all(parent)?
+    }
+    let json = Config.to_pretty_json(cfg)
+    std.sys.write_text(path, "$json\n")?
+}
+
+/// Loads config from an explicit path or the default location, optionally initializing defaults when missing.
+pub fn load_or_init_config_for(
+    explicit_path: Option<str>,
+    init_default: bool,
+    flavor: std.path.PathFlavor,
+) -> LoadedConfig needs { std.sys.Env, std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    if explicit_path is .Some(path) {
+        let cfg = load_config_file(path)?
+        return LoadedConfig { config: cfg, path: .Some(path.clone()), initialized: false }
+    }
+
+    let .Some(path) = default_config_path_for(flavor) else {
+        return LoadedConfig { config: Config.default(), path: .None, initialized: false }
+    }
+
+    let existing: Option<str> = try {
+        .Some(std.sys.Fs.read_text(path)?)
+    } catch {
+        std.sys.IoError { kind: .NotFound, .. } => .None,
+        _ => ?,
+    }
+
+    if existing is .Some(text) {
+        let cfg = Config.from_json(text)?
+        return LoadedConfig { config: cfg, path: .Some(path), initialized: false }
+    }
+
+    let cfg = Config.default()
+    if init_default {
+        write_default_config(path, flavor, cfg)?
+        LoadedConfig { config: cfg, path: .Some(path), initialized: true }
+    } else {
+        LoadedConfig { config: cfg, path: .Some(path), initialized: false }
+    }
+}
+
+/// Loads config using the host OS path flavor.
+pub fn load_or_init_config(
+    explicit_path: Option<str>,
+    init_default: bool,
+) -> LoadedConfig needs { std.sys.Env, std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    load_or_init_config_for(explicit_path, init_default, std.path.host_flavor())?
+}
+
+priv fn display_config_path(explicit: Option<str>) -> str needs { std.sys.Env } {
+    match explicit {
+        .Some(p) => p.clone(),
+        .None => default_config_path() ?? "",
+    }
+}
+
+/// Executes the CLI command with injectable `Env`, `Stdio`, `Fs`, and `HookBackend` services.
+pub fn run_cli(raw_args: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, HookBackend } fails { std.sys.IoError } {
     let args = try {
         cli.parse_spec<CliArgs>(cli.describe<CliArgs>("smoothscroll"), raw_args)?
     } catch {
@@ -57,38 +157,50 @@ pub fn run_cli(raw_args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs, Nati
         return 2u8
     }
 
-    let cfg = try {
-        load_config(args.config)?
-    } catch {
-        std.sys.IoError { .. } => {
-            std.sys.Stdio.write_err_bytes("error: failed to read config '${args.config}'\n")?
-            return 1u8
-        }
-        std.Malformed { .. } => {
-            std.sys.Stdio.write_err_bytes("error: config '${args.config}' is not valid UTF-8\n")?
-            return 1u8
-        }
-        e => {
-            std.sys.Stdio.write_err_bytes("error: invalid config JSON: ${e.format()}\n")?
-            return 1u8
-        }
-    }
-
-    if args.dump_config {
-        let json = Config.to_json(cfg)
-        std.sys.Stdio.write_out("$json\n")?
-        return 0u8
-    }
-
-    if NativeHook.is_supported() == 0u32 {
+    if !args.dump_config && !HookBackend.is_supported() {
         std.sys.Stdio.write_err_bytes("smoothscroll: live WH_MOUSE_LL wheel hook is Windows-only.\n")?
         std.sys.Stdio.write_err_bytes("Run 'task test' for cross-platform callback/easing tests or 'task spike:1|2|3' on Windows.\n")?
         return 2u8
     }
 
+    let init_default = !args.dump_config
+    let loaded = try {
+        load_or_init_config(args.config, init_default)?
+    } catch {
+        std.sys.IoError { path, .. } => {
+            let shown = if !path.is_empty() { path } else { display_config_path(args.config) }
+            if init_default && args.config is .None {
+                std.sys.Stdio.write_err_bytes("error: failed to load or initialize config '$shown'\n")?
+            } else {
+                std.sys.Stdio.write_err_bytes("error: failed to read config '$shown'\n")?
+            }
+            return 1u8
+        }
+        std.Malformed { .. } => {
+            std.sys.Stdio.write_err_bytes("error: config '${display_config_path(args.config)}' is not valid UTF-8\n")?
+            return 1u8
+        }
+        e => {
+            std.sys.Stdio.write_err_bytes("error: invalid config JSON in '${display_config_path(args.config)}': ${e.format()}\n")?
+            return 1u8
+        }
+    }
+
+    if args.dump_config {
+        let json = Config.to_json(loaded.config)
+        std.sys.Stdio.write_out("$json\n")?
+        return 0u8
+    }
+
+    if loaded.initialized {
+        if loaded.path is .Some(cfg_path) {
+            std.sys.Stdio.write_out("smoothscroll: created default config at $cfg_path\n")?
+        }
+    }
+
     let log_events = mode is .Observe | .Reemit
     std.sys.Stdio.write_out("smoothscroll: starting mode=${args.mode} (Ctrl+C to stop)\n")?
-    let rc = run_live_hook(move ScrollEngine.new(mode, cfg), log_events)
+    let rc = HookBackend.run(move ScrollEngine.new(mode, loaded.config), log_events)
     if rc == SSB_OK {
         0u8
     } else {
@@ -98,7 +210,7 @@ pub fn run_cli(raw_args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Fs, Nati
 }
 
 pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs } {
-    provide { NativeHook } {
+    provide { NativeHook, NativeHookBackend } {
         try {
             run_cli(std.os.args())?
         } catch {
