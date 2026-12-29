@@ -59,10 +59,8 @@ pub extern service NativeHook {
 
 /// Pure C->Blood wheel callback. Reads/mutates `ScrollEngine` stored in `std.hot`.
 pub fn wheel_callback(ev: RawWheelEvent, proc_bytes: [u8], mut ctx: HookContext) -> i32 {
-    let proc_name = try {
-        std.text.from_utf8_slice(proc_bytes)?
-    } catch {
-        std.Malformed { .. } => { return ACTION_PASS }
+    if !std.bytes.is_valid_utf8(proc_bytes) {
+        return ACTION_PASS
     }
     let result = std.hot.try_with_box_mut<ScrollEngine, i32>(ctx.state_handle) { mut eng =>
         eng.on_wheel(
@@ -71,7 +69,7 @@ pub fn wheel_callback(ev: RawWheelEvent, proc_bytes: [u8], mut ctx: HookContext)
             ev.flags,
             ev.extra_info,
             ev.time_us,
-            proc_name,
+            proc_bytes,
         )
     }
     result ?? ACTION_PASS

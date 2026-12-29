@@ -76,3 +76,12 @@ test "config decodes and round-trips modifier pass-through flags" {
     assert !sanitized.pass_ctrl_wheel
     assert sanitized.pass_shift_wheel
 }
+
+test "Config.sanitized and Config.from_json normalize excluded_apps idempotently" {
+    let raw = "{\"excluded_apps\":[\"C:\\\\Program Files\\\\Chrome.EXE\",\"chrome.exe\",\"\",\"C:\\\\Apps\\\\アプリ.EXE\",\"trailing/\"]}"
+    let decoded = Config.from_json(raw)?
+    assert decoded.excluded_apps == ["chrome.exe", "アプリ.exe"]
+
+    let resanitized = Config.sanitized(decoded)
+    assert resanitized == decoded
+}

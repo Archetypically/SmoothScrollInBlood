@@ -27,13 +27,15 @@ pub struct TickOutput {
     pub status: i32
 }
 
+priv const INITIAL_QUEUE_CAP: u64 = 16u64
+
 /// Stateful scroll engine stored inside `std.hot` behind `HookContext.state_handle`.
 pub struct ScrollEngine {
     pub mode: SpikeMode
     pub config: Config
     pub queue: ScrollQueue
-    pub pending_v: Vec<i32>
-    pub pending_h: Vec<i32>
+    pub pending_v: std.VecDeque<i32>
+    pub pending_h: std.VecDeque<i32>
     pub seen_events: u64
     pub passed_events: u64
     pub swallowed_events: u64
@@ -42,12 +44,27 @@ pub struct ScrollEngine {
 }
 
 pub fn ScrollEngine.new(mode: SpikeMode, config: Config) -> ScrollEngine {
+    let queue = if mode is .Smooth {
+        ScrollQueue.with_capacity(INITIAL_QUEUE_CAP)
+    } else {
+        ScrollQueue.new()
+    }
+    let pending_v = if mode is .Reemit {
+        std.VecDeque.with_capacity<i32>(INITIAL_QUEUE_CAP)
+    } else {
+        std.VecDeque.new<i32>()
+    }
+    let pending_h = if mode is .Reemit {
+        std.VecDeque.with_capacity<i32>(INITIAL_QUEUE_CAP)
+    } else {
+        std.VecDeque.new<i32>()
+    }
     ScrollEngine {
         mode,
         config: Config.sanitized(config),
-        queue: ScrollQueue.new(),
-        pending_v: [],
-        pending_h: [],
+        queue,
+        pending_v,
+        pending_h,
         seen_events: 0u64,
         passed_events: 0u64,
         swallowed_events: 0u64,
@@ -62,7 +79,7 @@ pub fn scaled_delta(raw_delta: i32, step_size: i32) -> i64 {
     std.f64.round(scaled).to_i64()
 }
 
-/// Handles one incoming wheel event and returns an `SSB_ACTION_*` code.
+/// Handles one incoming wheel event from UTF-8 process bytes and returns an `SSB_ACTION_*` code.
 pub fn ScrollEngine.on_wheel(
     mut e: ScrollEngine,
     delta: i32,
@@ -70,7 +87,7 @@ pub fn ScrollEngine.on_wheel(
     flags: u32,
     extra_info: u64,
     time_us: u64,
-    proc_name: str,
+    proc_name: [u8],
 ) -> i32 {
     e.seen_events += 1u64
     let decision = classify_wheel(delta, flags, extra_info, horizontal, proc_name, e.config)
@@ -84,9 +101,9 @@ pub fn ScrollEngine.on_wheel(
             if decision is .Capture {
                 e.swallowed_events += 1u64
                 if horizontal {
-                    e.pending_h.push(delta)
+                    e.pending_h.push_back(delta)
                 } else {
-                    e.pending_v.push(delta)
+                    e.pending_v.push_back(delta)
                 }
                 ACTION_SWALLOW_AND_TICK
             } else {
@@ -119,26 +136,13 @@ pub fn ScrollEngine.on_wheel(
     }
 }
 
-priv fn pop_front_i32(mut items: Vec<i32>) -> i32 {
-    if items.is_empty() {
-        return 0
-    }
-    let first = items[0]
-    let rest: Vec<i32> = []
-    for i in 1..items.len() {
-        rest.push(items[i])
-    }
-    items = rest
-    first
-}
-
 /// Advances the engine to `now_us` and produces the next vertical/horizontal delta pair.
 pub fn ScrollEngine.on_tick(mut e: ScrollEngine, now_us: u64) -> TickOutput {
     match e.mode {
         .Observe => TickOutput { emit_vertical: 0, emit_horizontal: 0, status: TICK_IDLE },
         .Reemit => {
-            let v = pop_front_i32(mut e.pending_v)
-            let h = pop_front_i32(mut e.pending_h)
+            let v = e.pending_v.pop_front() ?? 0
+            let h = e.pending_h.pop_front() ?? 0
             e.emitted_v_sum += v.to_i64()
             e.emitted_h_sum += h.to_i64()
             let more = !e.pending_v.is_empty() || !e.pending_h.is_empty()

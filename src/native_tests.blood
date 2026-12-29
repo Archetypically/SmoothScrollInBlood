@@ -239,3 +239,52 @@ test "C-to-Blood callback trampoline passes modifier-key wheel events through un
         assert final_eng2.passed_events == 1u64
     }
 }
+
+@budget(max_heap_allocs: 0)
+priv fn run_callbacks_zero_alloc(
+    mut ctx: HookContext,
+    captured_bytes: [u8],
+    excluded_bytes: [u8],
+    invalid_utf8: [u8],
+) -> (i32, i32, i32, i64) {
+    let a1 = wheel_callback(make_event(120, 0u32, 0u32, 0u64, 0u64), captured_bytes, mut ctx)
+    let a2 = wheel_callback(make_event(120, 0u32, 0u32, 0u64, 1_000u64), excluded_bytes, mut ctx)
+    let a3 = wheel_callback(make_event(120, 0u32, 0u32, 0u64, 2_000u64), invalid_utf8, mut ctx)
+    let v_sum = 0i64
+    let now = 0u64
+    for _ in 0..40u64 {
+        now += 8_333u64
+        let status = tick_callback(now, mut ctx)
+        v_sum += ctx.emit_vertical.to_i64()
+        if status == TICK_IDLE {
+            break
+        }
+    }
+    (a1, a2, a3, v_sum)
+}
+
+test "wheel_callback and tick_callback allocate zero heap memory in steady state" {
+    let eng = ScrollEngine.new(.Smooth, Config.default())
+    let .Ok(handle) = std.hot.try_box_new<ScrollEngine>(move eng) else {
+        assert false
+        return
+    }
+    defer { let _ = std.hot.try_box_drop<ScrollEngine>(handle) }
+
+    let ctx = HookContext {
+        state_handle: handle,
+        emit_vertical: 0,
+        emit_horizontal: 0,
+        log_events: 0u32,
+        reserved: 0u32,
+    }
+    let captured: Vec<u8> = std.bytes.of_str("C:\\Program Files\\Custom Editor\\MyEditorApplication.exe")
+    let excluded: Vec<u8> = std.bytes.of_str("C:\\Program Files\\Google\\Chrome\\Application\\CHROME.EXE")
+    let invalid: Vec<u8> = [0xFFu8, 0xFEu8, 0x80u8]
+
+    let res = run_callbacks_zero_alloc(mut ctx, captured, excluded, invalid)
+    assert res.0 == ACTION_SWALLOW_AND_TICK
+    assert res.1 == ACTION_PASS
+    assert res.2 == ACTION_PASS
+    assert res.3 == 120
+}

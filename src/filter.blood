@@ -40,42 +40,64 @@ pub fn is_fine_delta(delta: i32) -> bool {
     abs_delta < notch || abs_delta % notch != 0
 }
 
-/// Strips any directory prefix (`\` or `/`) and ASCII-lowercases a process name,
-/// preserving non-ASCII UTF-8 bytes intact.
-pub fn normalize_process_name(raw: str) -> str {
+priv fn basename_start(bytes: [u8]) -> u64 {
     let start = 0u64
-    let len = raw.len()
-    for i in 0..len {
-        let b = raw.byte(i)
+    for i in 0..bytes.len() {
+        let b = bytes[i]
         if b == '\\' || b == '/' {
             start = i + 1
         }
     }
+    start
+}
+
+/// Strips any directory prefix (`\` or `/`) and ASCII-lowercases a process name,
+/// preserving non-ASCII UTF-8 bytes intact.
+pub fn normalize_process_name(raw: str) -> str {
+    let bytes: [u8] = raw
+    let len = bytes.len()
+    let start = basename_start(bytes)
     let tail: view str = raw[start..len]
     std.text.ascii_lower_str(tail.to_owned())
 }
 
-/// Returns true if `proc_name` matches any entry in `excluded` (case-insensitive basename).
-pub fn is_excluded_app(proc_name: str, excluded: [str]) -> bool {
-    let target = normalize_process_name(proc_name)
-    if target.is_empty() {
+/// Pre-normalizes app exclusion entries into unique, non-empty, ASCII-lowercased basenames.
+pub fn normalize_excluded_apps(raw: [str]) -> Vec<str> {
+    let out: Vec<str> = []
+    for entry in raw {
+        let norm = normalize_process_name(entry)
+        if !norm.is_empty() && !out.contains(norm) {
+            out.push(move norm)
+        }
+    }
+    out
+}
+
+/// Returns true if the basename of `proc_name` matches any pre-normalized entry in `excluded`
+/// (as produced by `Config.sanitized` / `normalize_process_name`), ignoring ASCII case, without
+/// heap allocation.
+pub fn is_excluded_app(proc_name: [u8], excluded: [str]) -> bool {
+    let len = proc_name.len()
+    let start = basename_start(proc_name)
+    if start >= len {
         return false
     }
     for entry in excluded {
-        if normalize_process_name(entry) == target {
+        if std.bytes.eq_ignore_ascii_case(proc_name, start, len, entry) {
             return true
         }
     }
     false
 }
 
-/// Classifies an incoming wheel event according to `cfg`.
+/// Classifies an incoming wheel event from UTF-8 process name bytes according to `cfg`
+/// without heap allocation.
 pub fn classify_wheel(
     delta: i32,
     flags: u32,
     extra_info: u64,
     horizontal: bool,
-    proc_name: str,
+    proc_name: [u8],
     cfg: Config,
 ) -> WheelDecision {
     if (flags & FLAG_INJECTED) != 0u32 && extra_info == INJECT_TAG {

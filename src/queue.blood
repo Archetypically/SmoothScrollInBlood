@@ -25,6 +25,15 @@ pub fn AxisQueue.new() -> AxisQueue {
     }
 }
 
+pub fn AxisQueue.with_capacity(cap: u64) -> AxisQueue {
+    AxisQueue {
+        pulses: Vec.with_capacity<ScrollPulse>(cap),
+        pending_target: 0,
+        emitted_total: 0,
+        remainder: 0.0,
+    }
+}
+
 pub fn AxisQueue.is_active(q: AxisQueue) -> bool {
     !q.pulses.is_empty()
 }
@@ -65,16 +74,11 @@ pub fn AxisQueue.enqueue(
     q.pending_target += delta_units
 }
 
-/// Advances all active pulses to `now_us` and returns the integer wheel delta to emit now.
-/// When the last active pulse finishes, any remaining units flush cleanly so total emitted
-/// matches `pending_target` with zero drift.
-pub fn AxisQueue.tick(mut q: AxisQueue, now_us: u64, curve: EasingCurve) -> i32 {
-    if q.pulses.is_empty() {
-        return 0
-    }
-    let still_active: Vec<ScrollPulse> = []
+priv fn advance_pulses_in_place(mut pulses: [ScrollPulse], now_us: u64, curve: EasingCurve) -> (u64, f64) {
+    let write = 0u64
     let step_f = 0.0
-    for pulse in q.pulses {
+    for i in 0..pulses.len() {
+        let pulse = pulses[i]
         let elapsed = if now_us > pulse.start_us { now_us - pulse.start_us } else { 0u64 }
         if elapsed >= pulse.duration_us {
             step_f += pulse.target_units.to_f64() - pulse.emitted_f
@@ -83,15 +87,35 @@ pub fn AxisQueue.tick(mut q: AxisQueue, now_us: u64, curve: EasingCurve) -> i32 
             let eased = evaluate_easing(curve, t)
             let desired = pulse.target_units.to_f64() * eased
             step_f += desired - pulse.emitted_f
-            still_active.push(ScrollPulse {
+            pulses[write] = ScrollPulse {
                 start_us: pulse.start_us,
                 duration_us: pulse.duration_us,
                 target_units: pulse.target_units,
                 emitted_f: desired,
-            })
+            }
+            write += 1u64
         }
     }
-    q.pulses = still_active
+    (write, step_f)
+}
+
+/// Advances all active pulses to `now_us` and returns the integer wheel delta to emit now.
+/// When the last active pulse finishes, any remaining units flush cleanly so total emitted
+/// matches `pending_target` with zero drift.
+pub fn AxisQueue.tick(mut q: AxisQueue, now_us: u64, curve: EasingCurve) -> i32 {
+    let n = q.pulses.len()
+    if n == 0u64 {
+        return 0
+    }
+    let res = {
+        let s: [ScrollPulse] = q.pulses.view_of_mut()
+        advance_pulses_in_place(mut s, now_us, curve)
+    }
+    let write = res.0
+    let step_f = res.1
+    if write < n {
+        q.pulses.truncate(write)
+    }
     q.remainder += step_f
 
     let emit_i64 = if q.pulses.is_empty() {
@@ -126,6 +150,13 @@ pub fn ScrollQueue.new() -> ScrollQueue {
     ScrollQueue {
         vertical: AxisQueue.new(),
         horizontal: AxisQueue.new(),
+    }
+}
+
+pub fn ScrollQueue.with_capacity(cap: u64) -> ScrollQueue {
+    ScrollQueue {
+        vertical: AxisQueue.with_capacity(cap),
+        horizontal: AxisQueue.with_capacity(cap),
     }
 }
 

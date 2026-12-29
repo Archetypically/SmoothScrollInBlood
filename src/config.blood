@@ -69,7 +69,7 @@ pub fn Config.default() -> Config {
     }
 }
 
-/// Clamps numeric fields into safe non-zero ranges.
+/// Clamps numeric fields into safe non-zero ranges and pre-normalizes `excluded_apps`.
 pub fn Config.sanitized(c: Config) -> Config {
     Config {
         step_size: std.num.clamp(c.step_size, MIN_STEP_SIZE, MAX_STEP_SIZE),
@@ -81,7 +81,7 @@ pub fn Config.sanitized(c: Config) -> Config {
         pass_ctrl_wheel: c.pass_ctrl_wheel,
         pass_shift_wheel: c.pass_shift_wheel,
         reverse_cancels: c.reverse_cancels,
-        excluded_apps: c.excluded_apps.clone(),
+        excluded_apps: normalize_excluded_apps(c.excluded_apps),
     }
 }
 
