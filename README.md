@@ -59,6 +59,7 @@ Get-Content .\smoothscroll.exe.sha256
 | `task emit-win-ir` | Emit `x86_64-pc-windows-msvc` LLVM IR to `build/win-ir` |
 | `task verify` | Run `check`, `lint`, `test`, `test:win-native` (Windows), `build`, smoke checks, and `emit-win-ir` (non-Windows) |
 | `task run -- <args>` | Build and run with arbitrary CLI arguments |
+| `task motion-trace` | Run deterministic offline scroll motion trace simulator |
 | `task spike:1` | **Spike 1 (Windows):** Hook wheel, log deltas, pass everything through |
 | `task spike:2` | **Spike 2 (Windows):** Swallow coarse notches and re-emit unchanged |
 | `task spike:3` | **Spike 3 (Windows):** Smooth scrolling with easing queue |
@@ -73,12 +74,13 @@ When `--config` is omitted, SmoothScrollInBlood resolves a default JSON config p
 - **Windows:** `%APPDATA%\SmoothScrollInBlood\config.json`
 - **Linux / macOS:** `$XDG_CONFIG_HOME/smoothscroll/config.json` (falling back to `$HOME/.config/smoothscroll/config.json`)
 
-On first run in live hook mode, missing parent directories and a pretty-printed default `config.json` are created automatically. Pass `--config path/to/config.json` to override the default path. Inspection flags (`--version`, `--help`, and `--dump-config`) never create directories or write files to disk.
+On first run in live hook mode, missing parent directories and a pretty-printed default `config.json` are created automatically. Pass `--config path/to/config.json` to override the default path. Inspection flags (`--version`, `--help`, `--dump-config`, and `--motion-trace`) never create directories or write files to disk.
 
-Inspect the effective configuration with:
+Inspect the effective configuration or simulate a deterministic notch burst offline with:
 
 ```sh
 task run -- --dump-config
+task motion-trace
 ```
 
 Example `config.json`:
