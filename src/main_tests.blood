@@ -615,3 +615,29 @@ test "CLI live mode respects --start-paused and defaults to unpaused" {
         assert out.contains("HOOK_PAUSED=false\n")
     }
 }
+
+test "simulate_motion_trace_with_burst handles unsorted bursts and negative deltas" {
+    let unsorted: Vec<ScriptedNotch> = [
+        ScriptedNotch { time_us: 80_000u64, delta: WHEEL_DELTA },
+        ScriptedNotch { time_us: 0u64, delta: WHEEL_DELTA },
+        ScriptedNotch { time_us: 40_000u64, delta: WHEEL_DELTA },
+    ]
+    let from_unsorted = simulate_motion_trace_with_burst(.Smooth, Config.default(), unsorted)
+    let from_default = simulate_motion_trace(.Smooth, Config.default())
+    assert format_motion_trace(from_unsorted) == format_motion_trace(from_default)
+
+    let neg_burst: Vec<ScriptedNotch> = [
+        ScriptedNotch { time_us: 0u64, delta: -WHEEL_DELTA },
+        ScriptedNotch { time_us: 40_000u64, delta: -WHEEL_DELTA },
+        ScriptedNotch { time_us: 80_000u64, delta: -WHEEL_DELTA },
+    ]
+    let neg_report = simulate_motion_trace_with_burst(.Smooth, Config.default(), neg_burst)
+    assert neg_report.expected_units == -360i64
+    assert neg_report.emitted_units == -360i64
+    let neg_text = format_motion_trace(neg_report)
+    assert neg_text.contains("(-120 at 0.000ms, -120 at 40.000ms, -120 at 80.000ms)")
+    assert neg_text.contains("expected=-360")
+    assert neg_text.contains("emitted=-360")
+    assert neg_text.contains("drift=0")
+    assert neg_text.contains("conserved=true")
+}

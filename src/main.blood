@@ -245,7 +245,8 @@ priv fn push_right_aligned(mut out: str, text: str, width: u64) {
     out.push(text)
 }
 
-/// Runs a deterministic offline scroll simulation for an explicit burst of vertical notches.
+/// Runs a deterministic offline scroll simulation for an explicit burst of vertical notches
+/// (sorted stably by `time_us` before dispatching).
 pub fn simulate_motion_trace_with_burst(
     mode: SpikeMode,
     config: Config,
@@ -259,7 +260,7 @@ pub fn simulate_motion_trace_with_burst(
     }
 
     let frames: Vec<MotionTraceFrame> = []
-    if burst.len() == 0u64 {
+    if burst_vec.is_empty() {
         return MotionTraceReport {
             mode,
             config: cfg,
@@ -274,8 +275,10 @@ pub fn simulate_motion_trace_with_burst(
         }
     }
 
+    burst_vec.sort_by_key { ev => ev.time_us }
+
     let eng = ScrollEngine.new(mode, cfg)
-    let last_event_us = burst[burst.len() - 1u64].time_us
+    let last_event_us = burst_vec[burst_vec.len() - 1u64].time_us
     let max_frames = ((last_event_us + cfg.animation_us() + tick_us * 4u64) / tick_us) + 16u64
     let next_event = 0u64
     let expected_units = 0i64
@@ -286,8 +289,8 @@ pub fn simulate_motion_trace_with_burst(
     for frame_idx in 1u64..=max_frames {
         let now_us = frame_idx * tick_us
         let input_delta = 0i32
-        while next_event < burst.len() && burst[next_event].time_us <= now_us {
-            let ev = burst[next_event]
+        while next_event < burst_vec.len() && burst_vec[next_event].time_us <= now_us {
+            let ev = burst_vec[next_event]
             // Empty process name ensures synthetic trace notches are never skipped by excluded_apps.
             let action = eng.on_wheel(ev.delta, false, 0u32, 0u64, ev.time_us, "")
             input_delta += ev.delta
@@ -326,7 +329,7 @@ pub fn simulate_motion_trace_with_burst(
             status,
         })
 
-        if next_event >= burst.len() && status == TICK_IDLE {
+        if next_event >= burst_vec.len() && status == TICK_IDLE {
             settle_time_us = if had_swallowed { now_us } else { 0u64 }
             break
         }
