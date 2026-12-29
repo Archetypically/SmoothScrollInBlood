@@ -53,6 +53,16 @@ static __declspec(thread) ssb_log_entry_t t_log_ring[SSB_LOG_RING_SIZE];
 static __declspec(thread) uint32_t t_log_head = 0u;
 static __declspec(thread) uint32_t t_log_tail = 0u;
 
+static uint64_t ssb_qpc_ticks_to_us(uint64_t ticks, uint64_t freq) {
+    if (freq == 0u) {
+        return 0u;
+    }
+    /* Split whole seconds and remainder to avoid 64-bit multiplication overflow. */
+    uint64_t secs = ticks / freq;
+    uint64_t rem = ticks % freq;
+    return secs * UINT64_C(1000000) + (rem * UINT64_C(1000000)) / freq;
+}
+
 static uint64_t ssb_now_us(void) {
     LARGE_INTEGER counter;
     if (t_qpc_freq.QuadPart == 0) {
@@ -61,12 +71,7 @@ static uint64_t ssb_now_us(void) {
     if (t_qpc_freq.QuadPart <= 0 || !QueryPerformanceCounter(&counter)) {
         return GetTickCount64() * UINT64_C(1000);
     }
-    /* Split whole seconds and remainder to avoid 64-bit multiplication overflow. */
-    uint64_t freq = (uint64_t)t_qpc_freq.QuadPart;
-    uint64_t ticks = (uint64_t)counter.QuadPart;
-    uint64_t secs = ticks / freq;
-    uint64_t rem = ticks % freq;
-    return secs * UINT64_C(1000000) + (rem * UINT64_C(1000000)) / freq;
+    return ssb_qpc_ticks_to_us((uint64_t)counter.QuadPart, (uint64_t)t_qpc_freq.QuadPart);
 }
 
 static size_t ssb_lookup_proc_name(DWORD pid, const uint8_t **out_ptr) {
@@ -148,7 +153,7 @@ static void ssb_log_push(
     t_log_head = next_head;
 }
 
-static void ssb_log_flush(void) {
+static void ssb_log_flush_to(FILE *out) {
     bool wrote = false;
     while (t_log_tail != t_log_head) {
         const ssb_log_entry_t *e = &t_log_ring[t_log_tail];
@@ -156,7 +161,7 @@ static void ssb_log_flush(void) {
         const char *act = (e->action == SSB_ACTION_SWALLOW || e->action == SSB_ACTION_SWALLOW_AND_TICK)
             ? "swallow" : "pass";
         fprintf(
-            stdout,
+            out,
             "[wheel] axis=%s delta=%d flags=0x%x pid=%u proc=%s action=%s\n",
             axis,
             e->delta,
@@ -169,8 +174,12 @@ static void ssb_log_flush(void) {
         wrote = true;
     }
     if (wrote) {
-        (void)fflush(stdout);
+        (void)fflush(out);
     }
+}
+
+static void ssb_log_flush(void) {
+    ssb_log_flush_to(stdout);
 }
 
 static LRESULT CALLBACK ssb_mouse_proc(int nCode, WPARAM wParam, LPARAM lParam) {

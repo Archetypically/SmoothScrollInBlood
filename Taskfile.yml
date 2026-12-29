@@ -43,6 +43,21 @@ tasks:
     cmds:
       - blood test --show-output
 
+  test:win-native:
+    desc: Compile and run headless Win32 C unit tests for hook_win.c (Windows)
+    platforms: [windows]
+    cmds:
+      - mkdir -p build
+      - >-
+        "${BLOOD_CC:-clang}"
+        -std=c11 -O2 -Wall -Wextra -Werror
+        -DWIN32_LEAN_AND_MEAN -DNOMINMAX -DUNICODE -D_UNICODE
+        -Inative/include -Inative/win
+        native/win/hook_win_tests.c
+        -fuse-ld=lld -luser32 -lkernel32
+        -o build/hook_win_tests.exe
+      - ./build/hook_win_tests.exe
+
   build:
     desc: Build release binary
     cmds:
@@ -94,11 +109,12 @@ tasks:
       - ./{{.BIN}} --mode smooth {{.CLI_ARGS}}
 
   verify:
-    desc: Run check, lint, test, build, smoke checks, and Windows x64 IR emit (non-Windows)
+    desc: Run check, lint, test, win-native (Windows), build, smoke checks, and Windows x64 IR emit (non-Windows)
     cmds:
       - task: check
       - task: lint
       - task: test
+      - task: test:win-native
       - task: smoke
       - task: emit-win-ir-if-non-windows
 

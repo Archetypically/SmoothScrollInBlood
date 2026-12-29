@@ -53,10 +53,11 @@ Get-Content .\smoothscroll.exe.sha256
 | `task lint` | Lint Blood code with `blood lint` |
 | `task test` | Run unit, property, engine, and C-callback tests |
 | `task test:verbose` | Run tests with `--show-output` |
+| `task test:win-native` | Compile and run headless Win32 C unit tests for `hook_win.c` (Windows) |
 | `task build` | Build release binary to `build/smoothscroll` (or `.exe`) |
 | `task build:dev` | Build dev binary to `build/smoothscroll` (or `.exe`) |
 | `task emit-win-ir` | Emit `x86_64-pc-windows-msvc` LLVM IR to `build/win-ir` |
-| `task verify` | Run `check`, `lint`, `test`, `build`, smoke checks, and `emit-win-ir` (non-Windows) |
+| `task verify` | Run `check`, `lint`, `test`, `test:win-native` (Windows), `build`, smoke checks, and `emit-win-ir` (non-Windows) |
 | `task run -- <args>` | Build and run with arbitrary CLI arguments |
 | `task spike:1` | **Spike 1 (Windows):** Hook wheel, log deltas, pass everything through |
 | `task spike:2` | **Spike 2 (Windows):** Swallow coarse notches and re-emit unchanged |
@@ -113,6 +114,7 @@ Invalid or out-of-range numeric values are clamped (`step_size` 1..2400, `animat
 | `src/` | Pure-Blood config, easing, filter, queue, engine, C FFI binding, CLI, and `*_tests.blood` |
 | `native/include/ssb_hook.h` | Shared C ABI header for Win32 hook, stub, and callback test driver |
 | `native/win/hook_win.c` | Minimal Windows `WH_MOUSE_LL` + high-res waitable timer + `SendInput` shim |
+| `native/win/hook_win_tests.c` | Standalone headless Win32 C unit tests for `hook_win.c` |
 | `native/stub/hook_stub.c` | Non-Windows stub implementation |
 | `native/common/test_driver.c` | Cross-platform scripted C->Blood callback test driver |
 | `docs/IDEA.md` | Original idea, requirements, risks, and spike plan |
