@@ -86,12 +86,24 @@ jobs:
           tmp_u="$(cygpath -u "$RUNNER_TEMP")"
           mkdir -p "$tmp_u/blood-dl" "$tmp_u/blood" "$tmp_u/task"
 
+          extract_zip() {
+            local zip_path="$1"
+            local out_dir="$2"
+            if command -v unzip >/dev/null 2>&1; then
+              unzip -qo "$zip_path" -d "$out_dir"
+            elif [ -x "/c/Windows/System32/tar.exe" ]; then
+              /c/Windows/System32/tar.exe -xf "$(cygpath -w "$zip_path")" -C "$(cygpath -w "$out_dir")"
+            else
+              tar -xf "$zip_path" -C "$out_dir"
+            fi
+          }
+
           blood_zip="$tmp_u/blood-dl/blood-${BLOOD_VERSION}-windows-x86_64.zip"
           curl -fsSL --retry 3 --retry-delay 2 \
             "https://github.com/anomalyco/blood/releases/download/v${BLOOD_VERSION}/blood-${BLOOD_VERSION}-windows-x86_64.zip" \
             -o "$blood_zip"
           printf '%s  %s\n' "$BLOOD_WIN_ZIP_SHA256" "$blood_zip" | sha256sum -c -
-          unzip -qo "$blood_zip" -d "$tmp_u/blood"
+          extract_zip "$blood_zip" "$tmp_u/blood"
           test -f "$tmp_u/blood/bin/blood.exe"
           printf '%s\n' "$(cygpath -w "$tmp_u/blood/bin")" >> "$GITHUB_PATH"
 
@@ -100,7 +112,7 @@ jobs:
             "https://github.com/go-task/task/releases/download/v${TASK_VERSION}/task_windows_amd64.zip" \
             -o "$task_zip"
           printf '%s  %s\n' "$TASK_WIN_ZIP_SHA256" "$task_zip" | sha256sum -c -
-          unzip -qo "$task_zip" -d "$tmp_u/task"
+          extract_zip "$task_zip" "$tmp_u/task"
           test -f "$tmp_u/task/task.exe"
           printf '%s\n' "$(cygpath -w "$tmp_u/task")" >> "$GITHUB_PATH"
 
