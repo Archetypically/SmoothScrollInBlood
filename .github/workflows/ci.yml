@@ -125,3 +125,23 @@ jobs:
           task lint
           task test
           task smoke
+
+      - name: Generate SHA-256 checksum for smoothscroll.exe
+        run: |
+          set -euo pipefail
+          cd build
+          test -f smoothscroll.exe
+          sum="$(sha256sum smoothscroll.exe)"
+          printf '%s  smoothscroll.exe\n' "${sum%% *}" > smoothscroll.exe.sha256
+          sha256sum -c smoothscroll.exe.sha256
+          cat smoothscroll.exe.sha256
+
+      - name: Upload Windows x64 test artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: smoothscroll-windows-x64
+          path: |
+            build/smoothscroll.exe
+            build/smoothscroll.exe.sha256
+          if-no-files-found: error
+          retention-days: 14

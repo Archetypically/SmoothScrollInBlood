@@ -30,6 +30,19 @@ export PATH="$HOME/.blood/bin:$HOME/.local/bin:$PATH"
 task verify
 ```
 
+### Prebuilt Windows CI Artifact
+
+To test Spikes 1–3 on Windows without installing Blood or LLVM locally, download the `smoothscroll-windows-x64` artifact from any passing **CI** workflow run on GitHub Actions (retained for 14 days). Extract the archive, optionally verify `smoothscroll.exe` against `smoothscroll.exe.sha256`, and run:
+
+```powershell
+# Compare SHA-256 with smoothscroll.exe.sha256
+Get-FileHash .\smoothscroll.exe -Algorithm SHA256
+Get-Content .\smoothscroll.exe.sha256
+
+# Run Spike 1 (observe), Spike 2 (reemit), or Spike 3 (smooth)
+.\smoothscroll.exe --mode observe
+```
+
 ## Task Reference
 
 | Command | Description |
