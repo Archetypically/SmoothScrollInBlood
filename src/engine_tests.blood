@@ -58,3 +58,150 @@ test "Smooth mode passes through events when scaled_delta rounds to zero" {
     assert eng.swallowed_events == 0u64
     assert eng.passed_events == 1u64
 }
+
+@budget(max_heap_allocs: 0)
+priv fn drain_engine_smooth_zero_alloc(mut eng: ScrollEngine, start_us: u64, step_us: u64, max_steps: u64) -> (i64, i64, i32) {
+    let v_sum = 0i64
+    let h_sum = 0i64
+    let now = start_us
+    let last_status = TICK_IDLE
+    for _ in 0..max_steps {
+        now += step_us
+        let out = eng.on_tick(now)
+        v_sum += out.emit_vertical.to_i64()
+        h_sum += out.emit_horizontal.to_i64()
+        last_status = out.status
+        if out.status == TICK_IDLE {
+            break
+        }
+    }
+    (v_sum, h_sum, last_status)
+}
+
+@budget(max_heap_allocs: 0)
+priv fn drain_engine_reemit_zero_alloc(mut eng: ScrollEngine, max_steps: u64) -> (i64, i64, i32) {
+    let v_sum = 0i64
+    let h_sum = 0i64
+    let last_status = TICK_IDLE
+    for _ in 0..max_steps {
+        let out = eng.on_tick(0u64)
+        v_sum += out.emit_vertical.to_i64()
+        h_sum += out.emit_horizontal.to_i64()
+        last_status = out.status
+        if out.status == TICK_IDLE {
+            break
+        }
+    }
+    (v_sum, h_sum, last_status)
+}
+
+@budget(max_heap_allocs: 0)
+priv fn steady_state_smooth_wheel_and_tick_zero_alloc(mut eng: ScrollEngine, captured_path: str, excluded_path: str) -> (i32, i32, i64, i64) {
+    let a_cap = eng.on_wheel(120, false, 0u32, 0u64, 0u64, captured_path)
+    let a_exc = eng.on_wheel(120, false, 0u32, 0u64, 1_000u64, excluded_path)
+    let v_sum = 0i64
+    let h_sum = 0i64
+    let now = 0u64
+    for _ in 0..40u64 {
+        now += 8_333u64
+        let out = eng.on_tick(now)
+        v_sum += out.emit_vertical.to_i64()
+        h_sum += out.emit_horizontal.to_i64()
+        if out.status == TICK_IDLE {
+            break
+        }
+    }
+    (a_cap, a_exc, v_sum, h_sum)
+}
+
+@budget(max_heap_allocs: 0)
+priv fn steady_state_reemit_wheel_and_tick_zero_alloc(mut eng: ScrollEngine, captured_path: str, excluded_path: str) -> (i32, i32, i64, i64) {
+    let a_cap = eng.on_wheel(120, false, 0u32, 0u64, 0u64, captured_path)
+    let a_exc = eng.on_wheel(120, false, 0u32, 0u64, 1_000u64, excluded_path)
+    let out = eng.on_tick(2_000u64)
+    (a_cap, a_exc, out.emit_vertical.to_i64(), out.emit_horizontal.to_i64())
+}
+
+test "Smooth mode on_tick allocates zero heap memory across >16 overlapping pulses" {
+    let eng = ScrollEngine.new(.Smooth, Config.default())
+    let v_expected = 0i64
+    let h_expected = 0i64
+    for i in 0..20u64 {
+        assert eng.on_wheel(120, false, 0u32, 0u64, i * 1_000u64, "notepad.exe") == ACTION_SWALLOW_AND_TICK
+        assert eng.on_wheel(-120, true, 0u32, 0u64, i * 1_000u64, "notepad.exe") == ACTION_SWALLOW_AND_TICK
+        v_expected += 120
+        h_expected += -120
+    }
+    let res = drain_engine_smooth_zero_alloc(mut eng, 20_000u64, 8_333u64, 60u64)
+    assert res.0 == v_expected
+    assert res.1 == h_expected
+    assert res.2 == TICK_IDLE
+    assert eng.emitted_v_sum == v_expected
+    assert eng.emitted_h_sum == h_expected
+}
+
+test "Reemit mode preserves FIFO order and interleaves enqueue/drain cleanly" {
+    let eng = ScrollEngine.new(.Reemit, Config.default())
+    assert eng.on_wheel(120, false, 0u32, 0u64, 0u64, "notepad.exe") == ACTION_SWALLOW_AND_TICK
+    assert eng.on_wheel(240, false, 0u32, 0u64, 100u64, "notepad.exe") == ACTION_SWALLOW_AND_TICK
+    assert eng.on_wheel(-120, true, 0u32, 0u64, 200u64, "notepad.exe") == ACTION_SWALLOW_AND_TICK
+
+    let t1 = eng.on_tick(300u64)
+    assert t1.emit_vertical == 120
+    assert t1.emit_horizontal == -120
+    assert t1.status == TICK_NOW
+
+    // Interleave a new enqueue before draining the remaining item.
+    assert eng.on_wheel(360, false, 0u32, 0u64, 400u64, "notepad.exe") == ACTION_SWALLOW_AND_TICK
+    assert eng.on_wheel(-240, true, 0u32, 0u64, 500u64, "notepad.exe") == ACTION_SWALLOW_AND_TICK
+
+    let t2 = eng.on_tick(600u64)
+    assert t2.emit_vertical == 240
+    assert t2.emit_horizontal == -240
+    assert t2.status == TICK_NOW
+
+    let t3 = eng.on_tick(700u64)
+    assert t3.emit_vertical == 360
+    assert t3.emit_horizontal == 0
+    assert t3.status == TICK_IDLE
+
+    assert eng.emitted_v_sum == 720
+    assert eng.emitted_h_sum == -360
+}
+
+test "Reemit mode on_tick allocates zero heap memory while draining >16 items" {
+    let eng = ScrollEngine.new(.Reemit, Config.default())
+    let v_expected = 0i64
+    let h_expected = 0i64
+    for i in 1..=20i32 {
+        let dv = i * 120
+        let dh = -i * 120
+        assert eng.on_wheel(dv, false, 0u32, 0u64, i.to_u64() * 100u64, "notepad.exe") == ACTION_SWALLOW_AND_TICK
+        assert eng.on_wheel(dh, true, 0u32, 0u64, i.to_u64() * 100u64, "notepad.exe") == ACTION_SWALLOW_AND_TICK
+        v_expected += dv.to_i64()
+        h_expected += dh.to_i64()
+    }
+    let res = drain_engine_reemit_zero_alloc(mut eng, 25u64)
+    assert res.0 == v_expected
+    assert res.1 == h_expected
+    assert res.2 == TICK_IDLE
+}
+
+test "steady-state Smooth and Reemit wheel+tick allocate zero heap memory with >23-byte paths" {
+    let captured_path = "C:\\Program Files\\Custom Editor\\MyEditorApplication.exe"
+    let excluded_path = "C:\\Program Files\\Google\\Chrome\\Application\\CHROME.EXE"
+
+    let smooth = ScrollEngine.new(.Smooth, Config.default())
+    let sres = steady_state_smooth_wheel_and_tick_zero_alloc(mut smooth, captured_path, excluded_path)
+    assert sres.0 == ACTION_SWALLOW_AND_TICK
+    assert sres.1 == ACTION_PASS
+    assert sres.2 == 120
+    assert sres.3 == 0
+
+    let reemit = ScrollEngine.new(.Reemit, Config.default())
+    let rres = steady_state_reemit_wheel_and_tick_zero_alloc(mut reemit, captured_path, excluded_path)
+    assert rres.0 == ACTION_SWALLOW_AND_TICK
+    assert rres.1 == ACTION_PASS
+    assert rres.2 == 120
+    assert rres.3 == 0
+}

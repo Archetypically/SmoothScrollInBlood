@@ -69,3 +69,55 @@ test "classify_wheel handles Ctrl, Shift, and Alt modifier flags before fine-del
     assert classify_wheel(15, FLAG_CTRL, 0u64, false, "notepad.exe", smooth_ctrl) == .PassFineDelta
     assert classify_wheel(120, FLAG_CTRL, 0u64, false, "chrome.exe", smooth_ctrl) == .PassExcludedApp
 }
+
+test "normalize_excluded_apps strips paths, lowercases ASCII, preserves UTF-8, and deduplicates" {
+    let raw: Vec<str> = [
+        "C:\\Program Files\\Google\\Chrome.EXE",
+        "/usr/bin/chrome.exe",
+        "",
+        "C:\\only\\dir\\",
+        "C:\\Apps\\アプリ.EXE",
+        "アプリ.exe",
+        "SuperLongCustomApplicationName.EXE",
+    ]
+    let norm = normalize_excluded_apps(raw)
+    assert norm == ["chrome.exe", "アプリ.exe", "superlongcustomapplicationname.exe"]
+}
+
+@budget(max_heap_allocs: 0)
+priv fn filter_hot_path_zero_alloc(
+    cfg: Config,
+    captured_bytes: [u8],
+    trailing_slash_bytes: [u8],
+) -> (bool, bool, bool, bool, WheelDecision, WheelDecision) {
+    let long_excluded = "C:\\Program Files\\Google\\Chrome\\Application\\CHROME.EXE"
+    let utf8_excluded = "C:\\Apps\\日本語\\アプリ.EXE"
+
+    let e1 = is_excluded_app(long_excluded, cfg.excluded_apps)
+    let e2 = is_excluded_app(captured_bytes, cfg.excluded_apps)
+    let e3 = is_excluded_app(utf8_excluded, cfg.excluded_apps)
+    let e4 = is_excluded_app(trailing_slash_bytes, cfg.excluded_apps)
+    let d1 = classify_wheel(120, 0u32, 0u64, false, long_excluded, cfg)
+    let d2 = classify_wheel(120, 0u32, 0u64, false, captured_bytes, cfg)
+    (e1, e2, e3, e4, d1, d2)
+}
+
+test "exclusion matching allocates zero heap memory for >23-byte paths and UTF-8 names" {
+    let cfg = Config.sanitized(Config {
+        excluded_apps: [
+            "Chrome.EXE",
+            "C:\\Apps\\アプリ.EXE",
+            "SuperLongExcludedApplicationBinary.EXE",
+        ],
+        ..Config.default()
+    })
+    let captured_bytes: Vec<u8> = std.bytes.of_str("C:\\Program Files\\Example Suite\\VeryLongEditorBinary.exe")
+    let trailing_slash_bytes: Vec<u8> = std.bytes.of_str("C:\\Program Files\\Google\\Chrome\\")
+    let res = filter_hot_path_zero_alloc(cfg, captured_bytes, trailing_slash_bytes)
+    assert res.0
+    assert !res.1
+    assert res.2
+    assert !res.3
+    assert res.4 == .PassExcludedApp
+    assert res.5 == .Capture
+}
