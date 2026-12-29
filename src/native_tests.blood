@@ -37,7 +37,7 @@ test "C-to-Blood callback trampoline persists ScrollEngine state in std.hot (Ree
             emit_vertical: 0,
             emit_horizontal: 0,
             log_events: 0u32,
-            reserved: 0u32,
+            tick_interval_us: 0u32,
         }
         let v_sum = 0
         let h_sum = 0
@@ -98,7 +98,7 @@ test "C-to-Blood callback trampoline eases Smooth mode across multiple ticks" {
             emit_vertical: 0,
             emit_horizontal: 0,
             log_events: 0u32,
-            reserved: 0u32,
+            tick_interval_us: 0u32,
         }
         let v_sum = 0
         let h_sum = 0
@@ -149,7 +149,7 @@ test "C-to-Blood callback trampoline passes modifier-key wheel events through un
             emit_vertical: 0,
             emit_horizontal: 0,
             log_events: 0u32,
-            reserved: 0u32,
+            tick_interval_us: 0u32,
         }
         let v_sum = 0
         let h_sum = 0
@@ -207,7 +207,7 @@ test "C-to-Blood callback trampoline passes modifier-key wheel events through un
             emit_vertical: 0,
             emit_horizontal: 0,
             log_events: 0u32,
-            reserved: 0u32,
+            tick_interval_us: 0u32,
         }
         let v_sum2 = 0
         let h_sum2 = 0
@@ -276,7 +276,7 @@ test "wheel_callback and tick_callback allocate zero heap memory in steady state
         emit_vertical: 0,
         emit_horizontal: 0,
         log_events: 0u32,
-        reserved: 0u32,
+        tick_interval_us: 0u32,
     }
     let captured: Vec<u8> = std.bytes.of_str("C:\\Program Files\\Custom Editor\\MyEditorApplication.exe")
     let excluded: Vec<u8> = std.bytes.of_str("C:\\Program Files\\Google\\Chrome\\Application\\CHROME.EXE")
@@ -287,4 +287,106 @@ test "wheel_callback and tick_callback allocate zero heap memory in steady state
     assert res.1 == ACTION_PASS
     assert res.2 == ACTION_PASS
     assert res.3 == 120
+}
+
+test "C-to-Blood reload_callback updates ScrollEngine config and rejects invalid payloads" {
+    provide { NativeHook } {
+        let eng = ScrollEngine.new(.Smooth, Config.default())
+        let .Ok(handle) = std.hot.try_box_new<ScrollEngine>(move eng) else {
+            assert false
+            return
+        }
+        defer { let _ = std.hot.try_box_drop<ScrollEngine>(handle) }
+
+        let ctx = HookContext {
+            state_handle: handle,
+            emit_vertical: 0,
+            emit_horizontal: 0,
+            log_events: 0u32,
+            tick_interval_us: Config.default().tick_interval_us(),
+        }
+        let err_buf: Vec<u8> = []
+        for _ in 0..256u64 {
+            err_buf.push(0u8)
+        }
+        let err_len = 0u32
+
+        // Valid reload updates step_size, animation_ms, tick_hz (ctx.tick_interval_us), curve, and excluded_apps.
+        let valid_json = "{\"step_size\":240,\"animation_ms\":100,\"tick_hz\":100,\"curve\":\"ExpoOut\",\"excluded_apps\":[\"notepad.exe\"]}"
+        let rc_ok = NativeHook.trigger_reload(
+            std.bytes.of_str(valid_json),
+            reload_callback,
+            mut ctx,
+            mut err_buf,
+            mut err_len,
+        )
+        assert rc_ok == SSB_RELOAD_OK
+        assert err_len == 0u32
+        assert ctx.tick_interval_us == 10_000u32
+
+        // Invalid JSON returns SSB_RELOAD_ERR_JSON with a diagnostic message and keeps previous config.
+        let rc_json = NativeHook.trigger_reload(
+            std.bytes.of_str("{not valid json"),
+            reload_callback,
+            mut ctx,
+            mut err_buf,
+            mut err_len,
+        )
+        assert rc_json == SSB_RELOAD_ERR_JSON
+        assert err_len > 0u32
+        assert ctx.tick_interval_us == 10_000u32
+
+        // Invalid UTF-8 returns SSB_RELOAD_ERR_UTF8 with a diagnostic message and keeps previous config.
+        let bad_utf8: Vec<u8> = [0xFFu8, 0xFEu8, 0x80u8]
+        let rc_utf8 = NativeHook.trigger_reload(
+            bad_utf8,
+            reload_callback,
+            mut ctx,
+            mut err_buf,
+            mut err_len,
+        )
+        assert rc_utf8 == SSB_RELOAD_ERR_UTF8
+        assert err_len > 0u32
+        assert ctx.tick_interval_us == 10_000u32
+
+        // Subsequent wheel + tick calls reflect the reloaded valid config:
+        // notepad.exe is now excluded; chrome.exe is now captured with step_size=240.
+        let events: Vec<RawWheelEvent> = [
+            make_event(120, 0u32, 0u32, 0u64, 0u64),
+            make_event(120, 0u32, 0u32, 0u64, 0u64),
+        ]
+        let procs = "notepad.exe\nchrome.exe"
+        let ticks: Vec<u64> = []
+        for i in 1..=25u64 {
+            ticks.push(i * 10_000u64)
+        }
+        let actions: Vec<i32> = [0, 0]
+        let v_sum = 0
+        let h_sum = 0
+        let _active = NativeHook.run_scripted(
+            events,
+            std.bytes.of_str(procs),
+            ticks,
+            wheel_callback,
+            tick_callback,
+            mut ctx,
+            mut actions,
+            mut v_sum,
+            mut h_sum,
+        )
+        assert actions[0] == ACTION_PASS
+        assert actions[1] == ACTION_SWALLOW_AND_TICK
+        assert v_sum == 240
+        assert h_sum == 0
+
+        let .Some(final_eng) = std.hot.try_box_into_inner<ScrollEngine>(handle) else {
+            assert false
+            return
+        }
+        assert final_eng.config.step_size == 240
+        assert final_eng.config.animation_ms == 100u32
+        assert final_eng.config.tick_hz == 100u32
+        assert final_eng.config.curve == .ExpoOut
+        assert final_eng.config.excluded_apps == ["notepad.exe"]
+    }
 }

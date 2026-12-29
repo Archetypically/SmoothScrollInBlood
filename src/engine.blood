@@ -73,6 +73,17 @@ pub fn ScrollEngine.new(mode: SpikeMode, config: Config) -> ScrollEngine {
     }
 }
 
+/// Replaces the active configuration with a sanitized copy without disturbing in-flight pulses.
+pub fn ScrollEngine.reload_config(mut e: ScrollEngine, config: Config) {
+    e.config = Config.sanitized(config)
+}
+
+/// Decodes JSON text and swaps the active configuration only if decoding succeeds.
+pub fn ScrollEngine.reload_config_json(mut e: ScrollEngine, text: str) fails { std.json.Bad } {
+    let next = Config.from_json(text)?
+    e.reload_config(next)
+}
+
 /// Converts a raw notch delta (in 120-unit increments) using `config.step_size`.
 pub fn scaled_delta(raw_delta: i32, step_size: i32) -> i64 {
     let scaled = (raw_delta.to_f64() * step_size.to_f64()) / WHEEL_DELTA.to_f64()

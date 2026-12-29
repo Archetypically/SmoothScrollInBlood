@@ -15,6 +15,7 @@
 #include <windows.h>
 #include <stdbool.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "ssb_hook.h"
@@ -23,6 +24,10 @@
 #define SSB_PROC_CACHE_TTL_MS 2000u
 #define SSB_PROC_NAME_MAX 96u
 #define SSB_LOG_RING_SIZE 32u
+#define SSB_CONFIG_PATH_MAX 1024u
+#define SSB_CONFIG_DISPLAY_MAX 512u
+#define SSB_MAX_CONFIG_BYTES (1024u * 1024u)
+#define SSB_RELOAD_ERR_CAP 512u
 
 typedef struct {
     DWORD pid;
@@ -287,9 +292,351 @@ int32_t ssb_send_wheel(int32_t delta, uint32_t horizontal) {
     return sent == 1u ? SSB_OK : SSB_ERR_SEND_INPUT;
 }
 
+typedef struct {
+    HANDLE change_handle;
+    wchar_t file_path[SSB_CONFIG_PATH_MAX];
+    char display_path[SSB_CONFIG_DISPLAY_MAX];
+    bool active;
+    bool has_last_seen;
+    uint64_t last_seen_hash;
+    size_t last_seen_len;
+} ssb_config_watcher_t;
+
+static uint64_t ssb_fnv1a64(const uint8_t *data, size_t len) {
+    uint64_t h = UINT64_C(14695981039346656037);
+    for (size_t i = 0u; i < len; i++) {
+        h ^= (uint64_t)data[i];
+        h *= UINT64_C(1099511628211);
+    }
+    return h;
+}
+
+static bool ssb_utf8_to_wide(const uint8_t *utf8, size_t utf8_len, wchar_t *out, size_t out_cap) {
+    if (!utf8 || utf8_len == 0u || !out || out_cap < 2u) {
+        return false;
+    }
+    if (utf8_len > (size_t)INT_MAX) {
+        return false;
+    }
+    int n = MultiByteToWideChar(
+        CP_UTF8, MB_ERR_INVALID_CHARS, (const char *)utf8, (int)utf8_len, out, (int)(out_cap - 1u)
+    );
+    if (n <= 0) {
+        return false;
+    }
+    out[n] = L'\0';
+    return true;
+}
+
+static bool ssb_extract_parent_dir(const wchar_t *abs_path, wchar_t *out_dir, size_t out_cap) {
+    if (!abs_path || !out_dir || out_cap < 2u) {
+        return false;
+    }
+    size_t len = wcslen(abs_path);
+    size_t last_sep = len;
+    for (size_t i = len; i > 0u; i--) {
+        wchar_t ch = abs_path[i - 1u];
+        if (ch == L'\\' || ch == L'/') {
+            last_sep = i - 1u;
+            break;
+        }
+    }
+    if (last_sep == len) {
+        return false;
+    }
+    /* Preserve trailing backslash for drive roots such as "C:\config.json". */
+    size_t copy_len = (last_sep == 2u && abs_path[1] == L':') ? 3u : (last_sep == 0u ? 1u : last_sep);
+    if (copy_len >= out_cap) {
+        return false;
+    }
+    memcpy(out_dir, abs_path, copy_len * sizeof(wchar_t));
+    out_dir[copy_len] = L'\0';
+    return true;
+}
+
+static bool ssb_read_file_bytes(
+    const wchar_t *path,
+    uint8_t **out_buf,
+    size_t *out_len,
+    DWORD *out_err
+) {
+    if (!path || !out_buf || !out_len) {
+        if (out_err) {
+            *out_err = ERROR_INVALID_PARAMETER;
+        }
+        return false;
+    }
+    *out_buf = NULL;
+    *out_len = 0u;
+    if (out_err) {
+        *out_err = ERROR_SUCCESS;
+    }
+
+    HANDLE fh = CreateFileW(
+        path,
+        GENERIC_READ,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+        NULL,
+        OPEN_EXISTING,
+        FILE_ATTRIBUTE_NORMAL,
+        NULL
+    );
+    if (fh == INVALID_HANDLE_VALUE) {
+        if (out_err) {
+            *out_err = GetLastError();
+        }
+        return false;
+    }
+
+    LARGE_INTEGER fsize;
+    if (!GetFileSizeEx(fh, &fsize) || fsize.QuadPart < 0) {
+        DWORD err = GetLastError();
+        (void)CloseHandle(fh);
+        if (out_err) {
+            *out_err = err != ERROR_SUCCESS ? err : ERROR_READ_FAULT;
+        }
+        return false;
+    }
+    if ((uint64_t)fsize.QuadPart > (uint64_t)SSB_MAX_CONFIG_BYTES) {
+        (void)CloseHandle(fh);
+        if (out_err) {
+            *out_err = ERROR_FILE_TOO_LARGE;
+        }
+        return false;
+    }
+
+    size_t size = (size_t)fsize.QuadPart;
+    uint8_t *buf = (uint8_t *)malloc(size > 0u ? size : 1u);
+    if (!buf) {
+        (void)CloseHandle(fh);
+        if (out_err) {
+            *out_err = ERROR_NOT_ENOUGH_MEMORY;
+        }
+        return false;
+    }
+
+    size_t total = 0u;
+    while (total < size) {
+        DWORD chunk = (DWORD)((size - total) > (size_t)MAXDWORD ? (size_t)MAXDWORD : (size - total));
+        DWORD got = 0u;
+        if (!ReadFile(fh, buf + total, chunk, &got, NULL)) {
+            DWORD err = GetLastError();
+            free(buf);
+            (void)CloseHandle(fh);
+            if (out_err) {
+                *out_err = err;
+            }
+            return false;
+        }
+        if (got == 0u) {
+            break;
+        }
+        total += (size_t)got;
+    }
+
+    (void)CloseHandle(fh);
+    *out_buf = buf;
+    *out_len = total;
+    return true;
+}
+
+static void ssb_config_watcher_close(ssb_config_watcher_t *w) {
+    if (!w) {
+        return;
+    }
+    if (w->change_handle != NULL && w->change_handle != INVALID_HANDLE_VALUE) {
+        (void)FindCloseChangeNotification(w->change_handle);
+        w->change_handle = INVALID_HANDLE_VALUE;
+    }
+    w->active = false;
+}
+
+static void ssb_config_watcher_init(
+    ssb_config_watcher_t *w,
+    const uint8_t *path_ptr,
+    size_t path_len,
+    FILE *err_out
+) {
+    memset(w, 0, sizeof(*w));
+    w->change_handle = INVALID_HANDLE_VALUE;
+    if (!path_ptr || path_len == 0u) {
+        return;
+    }
+
+    size_t disp_len = path_len < (SSB_CONFIG_DISPLAY_MAX - 1u)
+        ? path_len
+        : (SSB_CONFIG_DISPLAY_MAX - 1u);
+    memcpy(w->display_path, path_ptr, disp_len);
+    w->display_path[disp_len] = '\0';
+
+    wchar_t raw_wide[SSB_CONFIG_PATH_MAX];
+    if (!ssb_utf8_to_wide(path_ptr, path_len, raw_wide, SSB_CONFIG_PATH_MAX)) {
+        if (err_out) {
+            fprintf(err_out, "smoothscroll: warning: invalid UTF-8 config path '%s'; live reload disabled\n", w->display_path);
+            (void)fflush(err_out);
+        }
+        return;
+    }
+
+    DWORD full_len = GetFullPathNameW(raw_wide, SSB_CONFIG_PATH_MAX, w->file_path, NULL);
+    if (full_len == 0u || full_len >= SSB_CONFIG_PATH_MAX) {
+        if (err_out) {
+            fprintf(err_out, "smoothscroll: warning: failed to resolve config path '%s'; live reload disabled\n", w->display_path);
+            (void)fflush(err_out);
+        }
+        return;
+    }
+
+    wchar_t watch_dir[SSB_CONFIG_PATH_MAX];
+    if (!ssb_extract_parent_dir(w->file_path, watch_dir, SSB_CONFIG_PATH_MAX)) {
+        if (err_out) {
+            fprintf(err_out, "smoothscroll: warning: cannot determine parent directory for '%s'; live reload disabled\n", w->display_path);
+            (void)fflush(err_out);
+        }
+        return;
+    }
+
+    HANDLE h = FindFirstChangeNotificationW(
+        watch_dir,
+        FALSE,
+        FILE_NOTIFY_CHANGE_LAST_WRITE | FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_SIZE
+    );
+    if (h == INVALID_HANDLE_VALUE) {
+        DWORD err = GetLastError();
+        if (err_out) {
+            fprintf(
+                err_out,
+                "smoothscroll: warning: unable to watch config directory for '%s' (win32 error %lu); live reload disabled\n",
+                w->display_path,
+                (unsigned long)err
+            );
+            (void)fflush(err_out);
+        }
+        return;
+    }
+
+    w->change_handle = h;
+    w->active = true;
+
+    uint8_t *init_buf = NULL;
+    size_t init_len = 0u;
+    DWORD read_err = ERROR_SUCCESS;
+    if (ssb_read_file_bytes(w->file_path, &init_buf, &init_len, &read_err)) {
+        w->last_seen_hash = ssb_fnv1a64(init_buf, init_len);
+        w->last_seen_len = init_len;
+        w->has_last_seen = true;
+        free(init_buf);
+    }
+}
+
+static int32_t ssb_config_watcher_try_reload_to(
+    ssb_config_watcher_t *w,
+    ssb_reload_cb_t on_reload,
+    ssb_hook_context_t *ctx,
+    FILE *out,
+    FILE *err_out
+) {
+    if (!w || !on_reload || !ctx) {
+        return SSB_RELOAD_ERR_STATE;
+    }
+
+    uint8_t *buf = NULL;
+    size_t len = 0u;
+    DWORD read_err = ERROR_SUCCESS;
+    if (!ssb_read_file_bytes(w->file_path, &buf, &len, &read_err)) {
+        w->has_last_seen = false;
+        if (err_out) {
+            fprintf(
+                err_out,
+                "smoothscroll: config reload failed (%s): unable to read file (win32 error %lu); keeping previous config\n",
+                w->display_path,
+                (unsigned long)read_err
+            );
+            (void)fflush(err_out);
+        }
+        return -1;
+    }
+
+    uint64_t hash = ssb_fnv1a64(buf, len);
+    if (w->has_last_seen && hash == w->last_seen_hash && len == w->last_seen_len) {
+        free(buf);
+        return SSB_RELOAD_OK;
+    }
+
+    w->last_seen_hash = hash;
+    w->last_seen_len = len;
+    w->has_last_seen = true;
+
+    uint8_t err_buf[SSB_RELOAD_ERR_CAP];
+    memset(err_buf, 0, sizeof(err_buf));
+    uint32_t err_len = 0u;
+    int32_t rc = on_reload(buf, len, err_buf, sizeof(err_buf) - 1u, &err_len, ctx);
+    free(buf);
+
+    if (rc == SSB_RELOAD_OK) {
+        if (out) {
+            fprintf(out, "smoothscroll: reloaded config from %s\n", w->display_path);
+            (void)fflush(out);
+        }
+    } else if (err_out) {
+        size_t shown_len = err_len < (SSB_RELOAD_ERR_CAP - 1u)
+            ? (size_t)err_len
+            : (SSB_RELOAD_ERR_CAP - 1u);
+        if (shown_len > 0u) {
+            fprintf(
+                err_out,
+                "smoothscroll: config reload failed (%s): %.*s; keeping previous config\n",
+                w->display_path,
+                (int)shown_len,
+                (const char *)err_buf
+            );
+        } else {
+            fprintf(
+                err_out,
+                "smoothscroll: config reload failed (%s): error code %d; keeping previous config\n",
+                w->display_path,
+                (int)rc
+            );
+        }
+        (void)fflush(err_out);
+    }
+    return rc;
+}
+
+static void ssb_config_watcher_handle_event(
+    ssb_config_watcher_t *w,
+    ssb_reload_cb_t on_reload,
+    ssb_hook_context_t *ctx,
+    FILE *out,
+    FILE *err_out
+) {
+    if (!w || !w->active) {
+        return;
+    }
+    /* Re-arm before reading so edits arriving during the reload are not missed. */
+    if (!FindNextChangeNotification(w->change_handle)) {
+        DWORD err = GetLastError();
+        if (err_out) {
+            fprintf(
+                err_out,
+                "smoothscroll: warning: config watcher stopped for '%s' (win32 error %lu)\n",
+                w->display_path,
+                (unsigned long)err
+            );
+            (void)fflush(err_out);
+        }
+        ssb_config_watcher_close(w);
+        return;
+    }
+    (void)ssb_config_watcher_try_reload_to(w, on_reload, ctx, out, err_out);
+}
+
 int32_t ssb_hook_run(
     ssb_wheel_cb_t on_wheel,
     ssb_tick_cb_t on_tick,
+    ssb_reload_cb_t on_reload,
+    const uint8_t *config_path_ptr,
+    size_t config_path_len,
     ssb_hook_context_t *ctx,
     uint32_t tick_interval_us
 ) {
@@ -339,13 +686,25 @@ int32_t ssb_hook_run(
         return SSB_ERR_HOOK;
     }
 
+    ssb_config_watcher_t watcher;
+    memset(&watcher, 0, sizeof(watcher));
+    watcher.change_handle = INVALID_HANDLE_VALUE;
+    if (on_reload && config_path_ptr && config_path_len > 0u) {
+        ssb_config_watcher_init(&watcher, config_path_ptr, config_path_len, stderr);
+    }
+
     int32_t loop_rc = SSB_OK;
     bool running = true;
     while (running) {
-        HANDLE wait_handles[1] = { timer };
+        HANDLE wait_handles[2] = { timer, NULL };
+        DWORD handle_count = 1u;
+        if (watcher.active) {
+            wait_handles[1] = watcher.change_handle;
+            handle_count = 2u;
+        }
         DWORD wait_rc = t_need_tick
             ? WAIT_OBJECT_0
-            : MsgWaitForMultipleObjectsEx(1u, wait_handles, INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+            : MsgWaitForMultipleObjectsEx(handle_count, wait_handles, INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
 
         if (wait_rc == WAIT_FAILED) {
             loop_rc = SSB_ERR_HOOK;
@@ -367,6 +726,10 @@ int32_t ssb_hook_run(
             break;
         }
 
+        if (watcher.active && (wait_rc == (WAIT_OBJECT_0 + 1u) || WaitForSingleObject(watcher.change_handle, 0u) == WAIT_OBJECT_0)) {
+            ssb_config_watcher_handle_event(&watcher, on_reload, ctx, stdout, stderr);
+        }
+
         if (wait_rc == WAIT_OBJECT_0 || t_need_tick) {
             t_need_tick = false;
             int32_t guard = 0;
@@ -385,11 +748,15 @@ int32_t ssb_hook_run(
             } while (rc == SSB_TICK_NOW && guard < 16);
 
             if (rc == SSB_TICK_WAIT || rc == SSB_TICK_NOW) {
-                ssb_arm_timer(timer, tick_interval_us);
+                uint32_t effective_tick_us = ctx->tick_interval_us > 0u
+                    ? ctx->tick_interval_us
+                    : tick_interval_us;
+                ssb_arm_timer(timer, effective_tick_us);
             }
         }
     }
 
+    ssb_config_watcher_close(&watcher);
     (void)UnhookWindowsHookEx(hook);
     (void)SetConsoleCtrlHandler(ssb_ctrl_handler, FALSE);
     (void)CloseHandle(timer);
