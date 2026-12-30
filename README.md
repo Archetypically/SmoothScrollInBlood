@@ -53,7 +53,7 @@ Get-Content .\smoothscroll.exe.sha256
 | `task lint` | Lint Blood code with `blood lint` |
 | `task test` | Run unit, property, engine, and C-callback tests |
 | `task test:verbose` | Run tests with `--show-output` |
-| `task test:win-native` | Compile and run headless Win32 C unit tests for `hook_win.c` (Windows) |
+| `task test:win-native` | Compile and run headless Win32 C unit tests for `hook_win.c` and `tray_win.c` (Windows) |
 | `task build` | Build release binary to `build/smoothscroll` (or `.exe`) |
 | `task build:dev` | Build dev binary to `build/smoothscroll` (or `.exe`) |
 | `task emit-win-ir` | Emit `x86_64-pc-windows-msvc` LLVM IR to `build/win-ir` |
@@ -66,6 +66,19 @@ Get-Content .\smoothscroll.exe.sha256
 | `task clean` | Remove `build/` |
 
 On Linux and macOS, live hooking is unsupported (`spike:1`/`2`/`3` exit cleanly with status `2` and explain why), while all pure-Blood tests, the C callback test driver, and Windows x64 LLVM IR generation run natively.
+
+## System Tray (Windows)
+
+In live mode on Windows, SmoothScrollInBlood adds a notification-area (system tray) icon backed by a dedicated message thread and a hidden top-level window so `LowLevelMouseProc` stays non-blocking and the icon recovers automatically on Explorer restarts (`TaskbarCreated`).
+
+Context menu actions:
+- **Pause / Resume** — toggles runtime pause state and updates the menu label and tooltip
+- **Reload Config** — reloads the active `config.json` immediately
+- **Open Config** — opens the active `config.json` in the default handler (falling back to `notepad.exe`)
+- **Start with Windows** — toggles `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\SmoothScrollInBlood`
+- **Quit** — cleanly removes the tray icon and releases the wheel hook and single-instance mutex
+
+Pass `--no-tray` to run without creating a system tray icon.
 
 ## Configuration
 
@@ -130,9 +143,13 @@ Example `config.json`:
 | `scripts/setup-env.sh` | Idempotent, SHA-256-verified installer for Blood & Task (Linux/macOS) |
 | `src/` | Pure-Blood config, easing, filter, queue, engine, C FFI binding, CLI, and `*_tests.blood` |
 | `native/include/ssb_hook.h` | Shared C ABI header for Win32 hook, stub, and callback test driver |
+| `native/include/ssb_tray.h` | Shared C ABI header for Windows system tray icon and non-Windows stub |
 | `native/win/hook_win.c` | Minimal Windows `WH_MOUSE_LL` + high-res waitable timer + `SendInput` shim |
+| `native/win/tray_win.c` | Windows `Shell_NotifyIconW` notification-area icon, context menu, and autostart helper |
 | `native/win/hook_win_tests.c` | Standalone headless Win32 C unit tests for `hook_win.c` |
-| `native/stub/hook_stub.c` | Non-Windows stub implementation |
+| `native/win/tray_win_tests.c` | Standalone headless Win32 C unit tests for `tray_win.c` |
+| `native/stub/hook_stub.c` | Non-Windows stub implementation for the wheel hook |
+| `native/stub/tray_stub.c` | Non-Windows stub implementation for the system tray |
 | `native/common/test_driver.c` | Cross-platform scripted C->Blood callback test driver |
 | `docs/IDEA.md` | Original idea, requirements, risks, and spike plan |
 | `docs/RESEARCH.md` | Blood `v0.0.26` findings, callback safety design, and Win32 notes |
@@ -142,7 +159,7 @@ Example `config.json`:
 
 - **Elevated windows (Windows UIPI):** A non-elevated utility cannot intercept or inject wheel events for elevated (Administrator) windows. This is a Windows security rule, not a bug.
 - **Experimental Windows target:** Blood's `x86_64-pc-windows-msvc` target is experimental throughout `0.x`.
-- **Console subsystem during spikes:** Spikes 1–3 build as a console app for easy delta logging; tray mode (`Shell_NotifyIconW` + `-Wl,/SUBSYSTEM:WINDOWS`) comes after Spike 3 is verified on real Windows hardware.
+- **Console subsystem during spikes:** Builds currently use the console subsystem for easy delta logging; packaging with `-Wl,/SUBSYSTEM:WINDOWS`, an embedded `.ico`, and a `.com` CLI shim is tracked separately.
 
 ## Further Reading
 

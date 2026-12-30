@@ -37,6 +37,11 @@ extern "C" {
 #define SSB_RELOAD_ERR_JSON  2
 #define SSB_RELOAD_ERR_STATE 3
 
+/* Runtime control commands passed to on_command callback. */
+#define SSB_CMD_TOGGLE_PAUSE 1
+#define SSB_CMD_SET_PAUSED   2
+#define SSB_CMD_SET_RESUMED  3
+
 /* Return codes from ssb_hook_run / ssb_send_wheel. */
 #define SSB_OK                  0
 #define SSB_ERR_UNSUPPORTED     1
@@ -58,15 +63,22 @@ typedef struct {
     uint64_t time_us;
 } ssb_raw_wheel_event_t;
 
-/* Matches Blood @repr(C) HookContext (24 bytes, no padding).
- * Strictly call-scoped to ssb_hook_run / ssb_test_run_scripted / ssb_test_trigger_reload. */
+/* Matches Blood @repr(C) HookContext (32 bytes, no padding).
+ * Strictly call-scoped to ssb_hook_run / ssb_test_run_scripted / ssb_test_trigger_reload / ssb_test_trigger_command. */
 typedef struct {
     uint64_t state_handle;
     int32_t  emit_vertical;
     int32_t  emit_horizontal;
     uint32_t log_events;
     uint32_t tick_interval_us;
+    uint32_t paused;
+    uint32_t enable_tray;
 } ssb_hook_context_t;
+
+#ifndef __cplusplus
+_Static_assert(sizeof(ssb_raw_wheel_event_t) == 40u, "ssb_raw_wheel_event_t must be 40 bytes");
+_Static_assert(sizeof(ssb_hook_context_t) == 32u, "ssb_hook_context_t must be 32 bytes");
+#endif
 
 typedef int32_t (*ssb_wheel_cb_t)(
     const ssb_raw_wheel_event_t *ev,
@@ -89,6 +101,11 @@ typedef int32_t (*ssb_reload_cb_t)(
     ssb_hook_context_t *ctx
 );
 
+typedef int32_t (*ssb_command_cb_t)(
+    int32_t cmd,
+    ssb_hook_context_t *ctx
+);
+
 uint32_t ssb_is_supported(void);
 
 uint32_t ssb_refresh_hz(void);
@@ -97,6 +114,7 @@ int32_t ssb_hook_run(
     ssb_wheel_cb_t on_wheel,
     ssb_tick_cb_t on_tick,
     ssb_reload_cb_t on_reload,
+    ssb_command_cb_t on_command,
     const uint8_t *config_path_ptr,
     size_t config_path_len,
     ssb_hook_context_t *ctx,
@@ -131,6 +149,12 @@ int32_t ssb_test_trigger_reload(
     uint8_t *err_buf,
     size_t err_cap,
     uint32_t *out_err_len
+);
+
+int32_t ssb_test_trigger_command(
+    int32_t cmd,
+    ssb_command_cb_t on_command,
+    ssb_hook_context_t *ctx
 );
 
 #ifdef __cplusplus

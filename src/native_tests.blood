@@ -38,6 +38,8 @@ test "C-to-Blood callback trampoline persists ScrollEngine state in std.hot (Ree
             emit_horizontal: 0,
             log_events: 0u32,
             tick_interval_us: 0u32,
+            paused: 0u32,
+            enable_tray: 0u32,
         }
         let v_sum = 0
         let h_sum = 0
@@ -99,6 +101,8 @@ test "C-to-Blood callback trampoline eases Smooth mode across multiple ticks" {
             emit_horizontal: 0,
             log_events: 0u32,
             tick_interval_us: 0u32,
+            paused: 0u32,
+            enable_tray: 0u32,
         }
         let v_sum = 0
         let h_sum = 0
@@ -150,6 +154,8 @@ test "C-to-Blood callback trampoline passes modifier-key wheel events through un
             emit_horizontal: 0,
             log_events: 0u32,
             tick_interval_us: 0u32,
+            paused: 0u32,
+            enable_tray: 0u32,
         }
         let v_sum = 0
         let h_sum = 0
@@ -208,6 +214,8 @@ test "C-to-Blood callback trampoline passes modifier-key wheel events through un
             emit_horizontal: 0,
             log_events: 0u32,
             tick_interval_us: 0u32,
+            paused: 0u32,
+            enable_tray: 0u32,
         }
         let v_sum2 = 0
         let h_sum2 = 0
@@ -277,6 +285,8 @@ test "wheel_callback and tick_callback allocate zero heap memory in steady state
         emit_horizontal: 0,
         log_events: 0u32,
         tick_interval_us: 0u32,
+        paused: 0u32,
+        enable_tray: 0u32,
     }
     let captured: Vec<u8> = std.bytes.of_str("C:\\Program Files\\Custom Editor\\MyEditorApplication.exe")
     let excluded: Vec<u8> = std.bytes.of_str("C:\\Program Files\\Google\\Chrome\\Application\\CHROME.EXE")
@@ -304,6 +314,8 @@ test "C-to-Blood reload_callback updates ScrollEngine config and rejects invalid
             emit_horizontal: 0,
             log_events: 0u32,
             tick_interval_us: Config.default().tick_interval_us(),
+            paused: 0u32,
+            enable_tray: 0u32,
         }
         let err_buf: Vec<u8> = []
         for _ in 0..256u64 {
@@ -416,6 +428,8 @@ test "C-to-Blood callback trampoline respects exclude_fullscreen for FLAG_FULLSC
             emit_horizontal: 0,
             log_events: 0u32,
             tick_interval_us: 0u32,
+            paused: 0u32,
+            enable_tray: 0u32,
         }
         let v_sum = 0
         let h_sum = 0
@@ -452,6 +466,8 @@ test "C-to-Blood callback trampoline respects exclude_fullscreen for FLAG_FULLSC
             emit_horizontal: 0,
             log_events: 0u32,
             tick_interval_us: 0u32,
+            paused: 0u32,
+            enable_tray: 0u32,
         }
         let v_sum2 = 0
         let h_sum2 = 0
@@ -508,6 +524,8 @@ test "C-to-Blood reload_callback preserves detected_refresh_hz when reloading ti
             emit_horizontal: 0,
             log_events: 0u32,
             tick_interval_us: initial_tick_us,
+            paused: 0u32,
+            enable_tray: 0u32,
         }
         let err_buf: Vec<u8> = []
         for _ in 0..128u64 {
@@ -575,6 +593,8 @@ test "C-to-Blood callback trampoline enforces per-axis fine-delta burst hysteres
             emit_horizontal: 0,
             log_events: 0u32,
             tick_interval_us: 0u32,
+            paused: 0u32,
+            enable_tray: 0u32,
         }
         let v_sum = 0
         let h_sum = 0
@@ -626,6 +646,8 @@ test "C-to-Blood callbacks apply per-app profiles and acceleration after live re
             emit_horizontal: 0,
             log_events: 0u32,
             tick_interval_us: Config.default().tick_interval_us(),
+            paused: 0u32,
+            enable_tray: 0u32,
         }
         let err_buf: Vec<u8> = []
         for _ in 0..256u64 {
@@ -686,5 +708,146 @@ test "C-to-Blood callbacks apply per-app profiles and acceleration after live re
         assert final_eng.emitted_v_sum == 390
         assert final_eng.passed_events == 1u64
         assert final_eng.swallowed_events == 2u64
+    }
+}
+
+@budget(max_heap_allocs: 0)
+priv fn run_command_zero_alloc(mut ctx: HookContext) -> (i32, i32, i32, i32) {
+    let r1 = command_callback(SSB_CMD_TOGGLE_PAUSE, mut ctx)
+    let r2 = command_callback(SSB_CMD_TOGGLE_PAUSE, mut ctx)
+    let r3 = command_callback(SSB_CMD_SET_PAUSED, mut ctx)
+    let r4 = command_callback(SSB_CMD_SET_RESUMED, mut ctx)
+    (r1, r2, r3, r4)
+}
+
+test "C-to-Blood command_callback toggles pause, clears in-flight pulses, and rejects invalid handle" {
+    provide { NativeHook } {
+        let eng = ScrollEngine.new(.Smooth, Config.default())
+        let .Ok(handle) = std.hot.try_box_new<ScrollEngine>(move eng) else {
+            assert false
+            return
+        }
+        defer { let _ = std.hot.try_box_drop<ScrollEngine>(handle) }
+
+        let ctx = HookContext {
+            state_handle: handle,
+            emit_vertical: 0,
+            emit_horizontal: 0,
+            log_events: 0u32,
+            tick_interval_us: Config.default().tick_interval_us(),
+            paused: 0u32,
+            enable_tray: 0u32,
+        }
+
+        // Start a smooth pulse, then pause mid-animation via trigger_command.
+        let actions: Vec<i32> = [0]
+        let v_sum = 0
+        let h_sum = 0
+        let _active = NativeHook.run_scripted(
+            [make_event(120, 0u32, 0u32, 0u64, 0u64)],
+            std.bytes.of_str("notepad.exe"),
+            [8_000u64],
+            wheel_callback,
+            tick_callback,
+            mut ctx,
+            mut actions,
+            mut v_sum,
+            mut h_sum,
+        )
+        assert actions[0] == ACTION_SWALLOW_AND_TICK
+        assert v_sum > 0 && v_sum < 120
+
+        let p1 = NativeHook.trigger_command(SSB_CMD_TOGGLE_PAUSE, command_callback, mut ctx)
+        assert p1 == 1
+        assert ctx.paused == 1u32
+
+        // While paused, wheel events pass through and no remaining pulse delta emits.
+        let paused_actions: Vec<i32> = [0]
+        let paused_v = 0
+        let paused_h = 0
+        let paused_active = NativeHook.run_scripted(
+            [make_event(120, 0u32, 0u32, 0u64, 16_000u64)],
+            std.bytes.of_str("notepad.exe"),
+            [24_000u64, 32_000u64],
+            wheel_callback,
+            tick_callback,
+            mut ctx,
+            mut paused_actions,
+            mut paused_v,
+            mut paused_h,
+        )
+        assert paused_active == 0
+        assert paused_actions[0] == ACTION_PASS
+        assert paused_v == 0
+        assert paused_h == 0
+
+        // Resume via trigger_command and verify new notches ease and conserve cleanly.
+        let r1 = NativeHook.trigger_command(SSB_CMD_TOGGLE_PAUSE, command_callback, mut ctx)
+        assert r1 == 0
+        assert ctx.paused == 0u32
+
+        let ticks: Vec<u64> = []
+        for i in 1..=25u64 {
+            ticks.push(40_000u64 + i * 8_000u64)
+        }
+        let resumed_actions: Vec<i32> = [0]
+        let resumed_v = 0
+        let resumed_h = 0
+        let resumed_active = NativeHook.run_scripted(
+            [make_event(120, 0u32, 0u32, 0u64, 40_000u64)],
+            std.bytes.of_str("notepad.exe"),
+            ticks,
+            wheel_callback,
+            tick_callback,
+            mut ctx,
+            mut resumed_actions,
+            mut resumed_v,
+            mut resumed_h,
+        )
+        assert resumed_active > 0
+        assert resumed_actions[0] == ACTION_SWALLOW_AND_TICK
+        assert resumed_v == 120
+        assert resumed_h == 0
+
+        // Explicit SET_PAUSED / SET_RESUMED and zero-allocation steady state.
+        let zres = run_command_zero_alloc(mut ctx)
+        assert zres == (1, 0, 1, 0)
+        assert ctx.paused == 0u32
+
+        let set_p = NativeHook.trigger_command(SSB_CMD_SET_PAUSED, command_callback, mut ctx)
+        assert set_p == 1 && ctx.paused == 1u32
+        let set_r = NativeHook.trigger_command(SSB_CMD_SET_RESUMED, command_callback, mut ctx)
+        assert set_r == 0 && ctx.paused == 0u32
+
+        // Invalid state handle returns -1 cleanly.
+        let bad_ctx = HookContext {
+            state_handle: 0u64,
+            emit_vertical: 0,
+            emit_horizontal: 0,
+            log_events: 0u32,
+            tick_interval_us: 0u32,
+            paused: 0u32,
+            enable_tray: 0u32,
+        }
+        assert NativeHook.trigger_command(SSB_CMD_TOGGLE_PAUSE, command_callback, mut bad_ctx) == -1
+    }
+}
+
+test "NativeTray respects platform support and rejects empty open_config path" {
+    provide { NativeTray } {
+        NativeTray.set_paused(1u32)
+        NativeTray.set_paused(0u32)
+        NativeTray.stop()
+
+        if NativeTray.is_supported() == 0u32 {
+            assert NativeTray.autostart_enabled() == 0u32
+            assert NativeTray.set_autostart(1u32) == SSB_TRAY_ERR_UNSUPPORTED
+            assert NativeTray.set_autostart(0u32) == SSB_TRAY_ERR_UNSUPPORTED
+            assert NativeTray.open_config(std.bytes.of_str("config.json")) == SSB_TRAY_ERR_UNSUPPORTED
+        } else {
+            let enabled = NativeTray.autostart_enabled()
+            assert enabled == 0u32 || enabled == 1u32
+            assert NativeTray.open_config([]) == SSB_TRAY_ERR_PARAM
+        }
     }
 }

@@ -586,6 +586,7 @@ static DWORD WINAPI hook_worker_proc(LPVOID param) {
         lifecycle_tick_cb,
         NULL,
         NULL,
+        NULL,
         0u,
         &args->ctx,
         args->tick_interval_us
@@ -659,9 +660,9 @@ static void test_hook_run_and_concurrent_stop_lifecycle(void) {
     ssb_hook_context_t main_ctx;
     memset(&main_ctx, 0, sizeof(main_ctx));
 
-    CHECK(ssb_hook_run(NULL, lifecycle_tick_cb, NULL, NULL, 0u, &main_ctx, 8333u) == SSB_ERR_HOOK);
-    CHECK(ssb_hook_run(lifecycle_wheel_cb, NULL, NULL, NULL, 0u, &main_ctx, 8333u) == SSB_ERR_HOOK);
-    CHECK(ssb_hook_run(lifecycle_wheel_cb, lifecycle_tick_cb, NULL, NULL, 0u, NULL, 8333u) == SSB_ERR_HOOK);
+    CHECK(ssb_hook_run(NULL, lifecycle_tick_cb, NULL, NULL, NULL, 0u, &main_ctx, 8333u) == SSB_ERR_HOOK);
+    CHECK(ssb_hook_run(lifecycle_wheel_cb, NULL, NULL, NULL, NULL, 0u, &main_ctx, 8333u) == SSB_ERR_HOOK);
+    CHECK(ssb_hook_run(lifecycle_wheel_cb, lifecycle_tick_cb, NULL, NULL, NULL, 0u, NULL, 8333u) == SSB_ERR_HOOK);
     CHECK(InterlockedCompareExchange(&g_active_tid, 0, 0) == 0);
 
     /* Cycle 1: settled worker loop, concurrent SSB_ERR_BUSY, then stop. */
@@ -676,7 +677,7 @@ static void test_hook_run_and_concurrent_stop_lifecycle(void) {
         CHECK(WaitForSingleObject(t1, 0u) == WAIT_TIMEOUT);
 
         Sleep(20u);
-        int32_t busy_rc = ssb_hook_run(lifecycle_wheel_cb, lifecycle_tick_cb, NULL, NULL, 0u, &main_ctx, 8333u);
+        int32_t busy_rc = ssb_hook_run(lifecycle_wheel_cb, lifecycle_tick_cb, NULL, NULL, NULL, 0u, &main_ctx, 8333u);
         CHECK_MSG(busy_rc == SSB_ERR_BUSY, "busy_rc=%" PRId32, busy_rc);
         CHECK(t_on_wheel == NULL);
         CHECK(t_ctx == NULL);
@@ -812,6 +813,7 @@ static DWORD WINAPI reload_worker_proc(LPVOID param) {
         lifecycle_wheel_cb,
         lifecycle_tick_cb,
         test_reload_cb,
+        NULL,
         args->config_path,
         args->config_path_len,
         &args->ctx,
@@ -988,7 +990,7 @@ static void test_single_instance_mutex_guard(void) {
     memset(&ctx, 0, sizeof(ctx));
     t_on_wheel = NULL;
     t_ctx = NULL;
-    int32_t dup_rc = ssb_hook_run(lifecycle_wheel_cb, lifecycle_tick_cb, NULL, NULL, 0u, &ctx, 8333u);
+    int32_t dup_rc = ssb_hook_run(lifecycle_wheel_cb, lifecycle_tick_cb, NULL, NULL, NULL, 0u, &ctx, 8333u);
     CHECK_MSG(dup_rc == SSB_ERR_ALREADY_RUNNING, "dup_rc=%" PRId32, dup_rc);
     CHECK(t_on_wheel == NULL);
     CHECK(t_ctx == NULL);
@@ -1166,6 +1168,157 @@ static void test_refresh_hz_detection(void) {
     CHECK_MSG(live_hz == 0u || live_hz > 1u, "live_hz=%" PRIu32, live_hz);
 }
 
+static volatile LONG g_cmd_calls = 0;
+static volatile LONG g_cmd_last = 0;
+static volatile LONG g_cmd_paused = 0;
+
+static int32_t tray_spy_command_cb(int32_t cmd, ssb_hook_context_t *ctx) {
+    (void)InterlockedExchange(&g_cmd_last, cmd);
+    int32_t next = InterlockedCompareExchange(&g_cmd_paused, 0, 0) ? 0 : 1;
+    (void)InterlockedExchange(&g_cmd_paused, next);
+    if (ctx) {
+        ctx->paused = (uint32_t)next;
+    }
+    (void)InterlockedIncrement(&g_cmd_calls);
+    return next;
+}
+
+typedef struct {
+    ssb_hook_context_t ctx;
+    const uint8_t *config_path;
+    size_t config_path_len;
+    int32_t rc;
+    ssb_wheel_cb_t tls_on_wheel_after;
+    ssb_hook_context_t *tls_ctx_after;
+    bool tls_need_tick_after;
+    LONG active_tid_after;
+} tray_worker_args_t;
+
+static DWORD WINAPI tray_worker_proc(LPVOID param) {
+    tray_worker_args_t *args = (tray_worker_args_t *)param;
+    args->rc = ssb_hook_run(
+        lifecycle_wheel_cb,
+        lifecycle_tick_cb,
+        test_reload_cb,
+        tray_spy_command_cb,
+        args->config_path,
+        args->config_path_len,
+        &args->ctx,
+        8333u
+    );
+    args->tls_on_wheel_after = t_on_wheel;
+    args->tls_ctx_after = t_ctx;
+    args->tls_need_tick_after = t_need_tick;
+    args->active_tid_after = InterlockedCompareExchange(&g_active_tid, 0, 0);
+    return 0u;
+}
+
+static void test_hook_tray_coordination_and_clean_shutdown(void) {
+    CHECK(ssb_tray_is_supported() == 1u);
+
+    wchar_t temp_root[MAX_PATH];
+    DWORD tr_len = GetTempPathW(MAX_PATH, temp_root);
+    CHECK(tr_len > 0u && tr_len < MAX_PATH);
+
+    wchar_t temp_dir[MAX_PATH];
+    int dn = swprintf(
+        temp_dir,
+        MAX_PATH,
+        L"%sssbs_tray_test_%lu",
+        temp_root,
+        (unsigned long)GetCurrentProcessId()
+    );
+    CHECK(dn > 0);
+    (void)CreateDirectoryW(temp_dir, NULL);
+
+    wchar_t cfg_wide[MAX_PATH];
+    int fn = swprintf(cfg_wide, MAX_PATH, L"%s\\config.json", temp_dir);
+    CHECK(fn > 0);
+
+    const char *v1 = "{\"step_size\":120}";
+    CHECK(write_all_bytes_w(cfg_wide, v1, strlen(v1)));
+
+    char cfg_utf8[SSB_CONFIG_DISPLAY_MAX];
+    int u8_len = WideCharToMultiByte(
+        CP_UTF8, 0u, cfg_wide, -1, cfg_utf8, (int)sizeof(cfg_utf8), NULL, NULL
+    );
+    CHECK(u8_len > 1);
+    size_t cfg_utf8_len = (size_t)(u8_len - 1);
+
+    (void)InterlockedExchange(&g_cmd_calls, 0);
+    (void)InterlockedExchange(&g_cmd_last, 0);
+    (void)InterlockedExchange(&g_cmd_paused, 0);
+    (void)InterlockedExchange(&g_reload_calls, 0);
+    (void)InterlockedExchange(&g_reload_ok, 0);
+    (void)InterlockedExchange(&g_reload_err, 0);
+
+    tray_worker_args_t args;
+    memset(&args, 0, sizeof(args));
+    args.ctx.tick_interval_us = 8333u;
+    args.ctx.paused = 0u;
+    args.ctx.enable_tray = 1u;
+    args.config_path = (const uint8_t *)cfg_utf8;
+    args.config_path_len = cfg_utf8_len;
+    args.rc = -1;
+    args.tls_on_wheel_after = lifecycle_wheel_cb;
+    args.tls_ctx_after = &args.ctx;
+    args.tls_need_tick_after = true;
+    args.active_tid_after = -1;
+
+    HANDLE th = CreateThread(NULL, 0u, tray_worker_proc, &args, 0u, NULL);
+    CHECK(th != NULL);
+    if (th != NULL) {
+        CHECK(wait_for_active_tid(th, 5000u));
+        Sleep(50u);
+
+        ssb_hook_on_tray_action(SSB_TRAY_ACTION_TOGGLE_PAUSE, NULL);
+        ULONGLONG start_ms = GetTickCount64();
+        while (GetTickCount64() - start_ms < 3000u && InterlockedCompareExchange(&g_cmd_calls, 0, 0) < 1) {
+            Sleep(15u);
+        }
+        CHECK(InterlockedCompareExchange(&g_cmd_calls, 0, 0) == 1);
+        CHECK(InterlockedCompareExchange(&g_cmd_last, 0, 0) == SSB_CMD_TOGGLE_PAUSE);
+        CHECK(InterlockedCompareExchange(&g_cmd_paused, 0, 0) == 1);
+        CHECK(args.ctx.paused == 1u);
+
+        ssb_hook_on_tray_action(SSB_TRAY_ACTION_TOGGLE_PAUSE, NULL);
+        start_ms = GetTickCount64();
+        while (GetTickCount64() - start_ms < 3000u && InterlockedCompareExchange(&g_cmd_calls, 0, 0) < 2) {
+            Sleep(15u);
+        }
+        CHECK(InterlockedCompareExchange(&g_cmd_calls, 0, 0) == 2);
+        CHECK(InterlockedCompareExchange(&g_cmd_paused, 0, 0) == 0);
+        CHECK(args.ctx.paused == 0u);
+
+        /* Manual tray reload bypasses unchanged hash dedup and reloads v1. */
+        ssb_hook_on_tray_action(SSB_TRAY_ACTION_RELOAD, NULL);
+        start_ms = GetTickCount64();
+        while (GetTickCount64() - start_ms < 3000u && InterlockedCompareExchange(&g_reload_calls, 0, 0) < 1) {
+            Sleep(15u);
+        }
+        CHECK(InterlockedCompareExchange(&g_reload_calls, 0, 0) >= 1);
+        CHECK(InterlockedCompareExchange(&g_reload_ok, 0, 0) >= 1);
+        CHECK(args.ctx.tick_interval_us == 4166u);
+
+        ssb_hook_on_tray_action(SSB_TRAY_ACTION_QUIT, NULL);
+        CHECK(WaitForSingleObject(th, 5000u) == WAIT_OBJECT_0);
+        (void)CloseHandle(th);
+        CHECK_MSG(args.rc == SSB_OK, "rc=%" PRId32, args.rc);
+        CHECK(args.tls_on_wheel_after == NULL);
+        CHECK(args.tls_ctx_after == NULL);
+        CHECK(!args.tls_need_tick_after);
+        CHECK(args.active_tid_after == 0);
+    }
+
+    HANDLE after = NULL;
+    CHECK(ssb_instance_mutex_acquire_named(SSB_INSTANCE_MUTEX_NAME, &after) == SSB_OK);
+    CHECK(after != NULL);
+    ssb_instance_mutex_release(&after);
+
+    (void)DeleteFileW(cfg_wide);
+    (void)RemoveDirectoryW(temp_dir);
+}
+
 int main(void) {
     test_now_us_monotonic_and_non_overflow();
     test_proc_cache_hit_ttl_and_eviction();
@@ -1177,11 +1330,12 @@ int main(void) {
     test_single_instance_mutex_guard();
     test_fullscreen_notification_state_cache_and_mouse_proc();
     test_refresh_hz_detection();
+    test_hook_tray_coordination_and_clean_shutdown();
 
     if (g_failures != 0) {
         fprintf(stderr, "hook_win_tests: %d failure(s)\n", g_failures);
         return 1;
     }
-    fprintf(stdout, "hook_win_tests: all 10 suites passed\n");
+    fprintf(stdout, "hook_win_tests: all 11 suites passed\n");
     return 0;
 }

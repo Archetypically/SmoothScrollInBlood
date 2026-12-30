@@ -44,7 +44,7 @@ tasks:
       - blood test --show-output
 
   test:win-native:
-    desc: Compile and run headless Win32 C unit tests for hook_win.c (Windows)
+    desc: Compile and run headless Win32 C unit tests for hook_win.c and tray_win.c (Windows)
     platforms: [windows]
     cmds:
       - mkdir -p build
@@ -53,10 +53,19 @@ tasks:
         -std=c11 -O2 -Wall -Wextra -Werror
         -DWIN32_LEAN_AND_MEAN -DNOMINMAX -DUNICODE -D_UNICODE
         -Inative/include -Inative/win
-        native/win/hook_win_tests.c
-        -fuse-ld=lld -luser32 -lkernel32 -lshell32 -ldwmapi
+        native/win/hook_win_tests.c native/win/tray_win.c
+        -fuse-ld=lld -luser32 -lkernel32 -lshell32 -ldwmapi -ladvapi32
         -o build/hook_win_tests.exe
       - ./build/hook_win_tests.exe
+      - >-
+        "${BLOOD_CC:-clang}"
+        -std=c11 -O2 -Wall -Wextra -Werror
+        -DWIN32_LEAN_AND_MEAN -DNOMINMAX -DUNICODE -D_UNICODE
+        -Inative/include -Inative/win
+        native/win/tray_win_tests.c
+        -fuse-ld=lld -luser32 -lkernel32 -lshell32 -ladvapi32
+        -o build/tray_win_tests.exe
+      - ./build/tray_win_tests.exe
 
   build:
     desc: Build release binary

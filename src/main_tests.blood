@@ -2,12 +2,12 @@ namespace smoothscroll
 
 priv layer FakeSupportedHook: HookBackend {
     fn is_supported() -> bool { true }
-    fn run(move _engine: ScrollEngine, _config_path: Option<str>, _log_events: bool) -> i32 { SSB_OK }
+    fn run(move _engine: ScrollEngine, _config_path: Option<str>, _log_events: bool, _enable_tray: bool) -> i32 { SSB_OK }
 }
 
 priv layer FakeUnsupportedHook: HookBackend {
     fn is_supported() -> bool { false }
-    fn run(move _engine: ScrollEngine, _config_path: Option<str>, _log_events: bool) -> i32 { SSB_ERR_UNSUPPORTED }
+    fn run(move _engine: ScrollEngine, _config_path: Option<str>, _log_events: bool, _enable_tray: bool) -> i32 { SSB_ERR_UNSUPPORTED }
 }
 
 priv fn seed_host_env() needs { std.sys.Env.TestControl } {
@@ -387,10 +387,10 @@ test "CLI live mode fails without overwriting corrupt JSON or invalid UTF-8 defa
 
 priv layer FakeRecordingHook: HookBackend needs { std.sys.Stdio } {
     fn is_supported() -> bool { true }
-    fn run(move engine: ScrollEngine, config_path: Option<str>, _log_events: bool) -> i32 {
+    fn run(move engine: ScrollEngine, config_path: Option<str>, _log_events: bool, enable_tray: bool) -> i32 {
         let shown = config_path ?? "<none>"
         let paused = engine.is_paused()
-        let _ = try { std.sys.Stdio.write_out("HOOK_PATH=$shown\nHOOK_PAUSED=$paused\n")? }
+        let _ = try { std.sys.Stdio.write_out("HOOK_PATH=$shown\nHOOK_PAUSED=$paused\nHOOK_TRAY=$enable_tray\n")? }
         SSB_OK
     }
 }
@@ -644,7 +644,7 @@ test "simulate_motion_trace_with_burst handles unsorted bursts and negative delt
 
 priv layer FakeAlreadyRunningHook: HookBackend {
     fn is_supported() -> bool { true }
-    fn run(move _engine: ScrollEngine, _config_path: Option<str>, _log_events: bool) -> i32 {
+    fn run(move _engine: ScrollEngine, _config_path: Option<str>, _log_events: bool, _enable_tray: bool) -> i32 {
         SSB_ERR_ALREADY_RUNNING
     }
 }
@@ -655,6 +655,22 @@ test "CLI live mode reports another instance already running and exits non-zero"
         let code = run_cli([])?
         assert code == 1u8
         assert std.sys.Stdio.Capture.stderr_text()?.contains("already running")
+    }
+}
+
+test "CLI live mode enables tray by default and disables it with --no-tray" {
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture, std.sys.MemFs, FakeRecordingHook } {
+        seed_host_env()
+        let code = run_cli([])?
+        assert code == 0u8
+        assert std.sys.Stdio.Capture.stdout_text()?.contains("HOOK_TRAY=true\n")
+    }
+
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture, std.sys.MemFs, FakeRecordingHook } {
+        seed_host_env()
+        let code = run_cli(["--no-tray"])?
+        assert code == 0u8
+        assert std.sys.Stdio.Capture.stdout_text()?.contains("HOOK_TRAY=false\n")
     }
 }
 
