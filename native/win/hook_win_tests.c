@@ -460,6 +460,7 @@ static void test_mouse_proc_inject_fast_path_and_dispatch(void) {
     t_log_tail = 0u;
     memset(t_proc_cache, 0, sizeof(t_proc_cache));
     t_proc_cache_next = 0u;
+    memset(&t_fullscreen_cache, 0, sizeof(t_fullscreen_cache));
 
     MSLLHOOKSTRUCT ms;
     memset(&ms, 0, sizeof(ms));
@@ -475,12 +476,14 @@ static void test_mouse_proc_inject_fast_path_and_dispatch(void) {
     CHECK(g_spy_calls == 0);
     CHECK(!t_need_tick);
     CHECK(t_log_head == 0u && t_log_tail == 0u);
+    CHECK(!t_fullscreen_cache.valid);
 
     lr = ssb_mouse_proc(HC_ACTION, WM_MOUSEHWHEEL, (LPARAM)&ms);
     CHECK_MSG(lr == 0, "lr=%lld", (long long)lr);
     CHECK(g_spy_calls == 0);
     CHECK(!t_need_tick);
     CHECK(t_log_head == 0u && t_log_tail == 0u);
+    CHECK(!t_fullscreen_cache.valid);
 
     /* Injected with non-matching tag is forwarded to callback with SSB_FLAG_INJECTED. */
     g_spy_action = SSB_ACTION_PASS;
@@ -489,12 +492,13 @@ static void test_mouse_proc_inject_fast_path_and_dispatch(void) {
     ms.dwExtraInfo = (ULONG_PTR)(SSB_INJECT_TAG ^ UINT64_C(1));
 
     uint32_t expected_mods = ssb_query_modifier_flags();
+    uint32_t expected_fs = ssb_query_fullscreen_flag();
     lr = ssb_mouse_proc(HC_ACTION, WM_MOUSEWHEEL, (LPARAM)&ms);
     CHECK_MSG(lr == 0, "lr=%lld", (long long)lr);
     CHECK_MSG(g_spy_calls == 1, "calls=%d", g_spy_calls);
     CHECK_MSG(g_spy_last_ev.delta == -120, "delta=%" PRId32, g_spy_last_ev.delta);
     CHECK(g_spy_last_ev.horizontal == 0u);
-    CHECK(g_spy_last_ev.flags == (SSB_FLAG_INJECTED | expected_mods));
+    CHECK(g_spy_last_ev.flags == (SSB_FLAG_INJECTED | expected_mods | expected_fs));
     CHECK(g_spy_last_ev.extra_info == (SSB_INJECT_TAG ^ UINT64_C(1)));
     CHECK(g_spy_last_ev.x == -32000 && g_spy_last_ev.y == -32000);
     CHECK(!t_need_tick);
@@ -507,12 +511,13 @@ static void test_mouse_proc_inject_fast_path_and_dispatch(void) {
     ms.dwExtraInfo = (ULONG_PTR)SSB_INJECT_TAG;
 
     expected_mods = ssb_query_modifier_flags();
+    expected_fs = ssb_query_fullscreen_flag();
     lr = ssb_mouse_proc(HC_ACTION, WM_MOUSEHWHEEL, (LPARAM)&ms);
     CHECK_MSG(lr == 1, "lr=%lld", (long long)lr);
     CHECK_MSG(g_spy_calls == 2, "calls=%d", g_spy_calls);
     CHECK_MSG(g_spy_last_ev.delta == 120, "delta=%" PRId32, g_spy_last_ev.delta);
     CHECK(g_spy_last_ev.horizontal == 1u);
-    CHECK(g_spy_last_ev.flags == expected_mods);
+    CHECK(g_spy_last_ev.flags == (expected_mods | expected_fs));
     CHECK(t_need_tick);
     CHECK_MSG(t_log_head == 2u, "log_head=%" PRIu32, t_log_head);
 
@@ -1031,6 +1036,103 @@ static void test_single_instance_mutex_guard(void) {
     }
 }
 
+static int g_fake_quns_calls = 0;
+static HRESULT g_fake_quns_hr = S_OK;
+static QUERY_USER_NOTIFICATION_STATE g_fake_quns_state = QUNS_ACCEPTS_NOTIFICATIONS;
+
+static HRESULT fake_quns_query(QUERY_USER_NOTIFICATION_STATE *out_state) {
+    g_fake_quns_calls++;
+    if (out_state) {
+        *out_state = g_fake_quns_state;
+    }
+    return g_fake_quns_hr;
+}
+
+static void test_fullscreen_notification_state_cache_and_mouse_proc(void) {
+    CHECK(SSB_FLAG_FULLSCREEN == 16u);
+    CHECK((SSB_FLAG_FULLSCREEN & (SSB_FLAG_INJECTED | SSB_FLAG_CTRL | SSB_FLAG_SHIFT | SSB_FLAG_ALT)) == 0u);
+
+    CHECK(ssb_notification_state_is_fullscreen(QUNS_RUNNING_D3D_FULL_SCREEN));
+    CHECK(ssb_notification_state_is_fullscreen(QUNS_BUSY));
+    CHECK(!ssb_notification_state_is_fullscreen(QUNS_NOT_PRESENT));
+    CHECK(!ssb_notification_state_is_fullscreen(QUNS_PRESENTATION_MODE));
+    CHECK(!ssb_notification_state_is_fullscreen(QUNS_ACCEPTS_NOTIFICATIONS));
+    CHECK(!ssb_notification_state_is_fullscreen(QUNS_QUIET_TIME));
+    CHECK(!ssb_notification_state_is_fullscreen(QUNS_APP));
+
+    memset(&t_fullscreen_cache, 0, sizeof(t_fullscreen_cache));
+    g_fake_quns_calls = 0;
+    g_fake_quns_hr = S_OK;
+    g_fake_quns_state = QUNS_RUNNING_D3D_FULL_SCREEN;
+
+    /* Initial query populates cache. */
+    CHECK(ssb_is_fullscreen_cached_at(UINT64_C(1000), fake_quns_query));
+    CHECK_MSG(g_fake_quns_calls == 1, "calls=%d", g_fake_quns_calls);
+    CHECK(t_fullscreen_cache.valid);
+    CHECK(t_fullscreen_cache.expires_ms == UINT64_C(1000) + SSB_FULLSCREEN_CACHE_TTL_MS);
+
+    /* Calls before TTL expiry return cached result without re-querying. */
+    g_fake_quns_state = QUNS_ACCEPTS_NOTIFICATIONS;
+    CHECK(ssb_is_fullscreen_cached_at(UINT64_C(1000), fake_quns_query));
+    CHECK(ssb_is_fullscreen_cached_at(UINT64_C(1000) + SSB_FULLSCREEN_CACHE_TTL_MS - 1u, fake_quns_query));
+    CHECK_MSG(g_fake_quns_calls == 1, "calls=%d", g_fake_quns_calls);
+
+    /* Exact TTL expiry refreshes cached state. */
+    CHECK(!ssb_is_fullscreen_cached_at(UINT64_C(1000) + SSB_FULLSCREEN_CACHE_TTL_MS, fake_quns_query));
+    CHECK_MSG(g_fake_quns_calls == 2, "calls=%d", g_fake_quns_calls);
+
+    /* QUNS_BUSY maps to true after refresh. */
+    g_fake_quns_state = QUNS_BUSY;
+    CHECK(ssb_is_fullscreen_cached_at(UINT64_C(2000), fake_quns_query));
+    CHECK_MSG(g_fake_quns_calls == 3, "calls=%d", g_fake_quns_calls);
+
+    /* Query failure returns false and caches negative result for full TTL. */
+    g_fake_quns_hr = E_FAIL;
+    g_fake_quns_state = QUNS_RUNNING_D3D_FULL_SCREEN;
+    CHECK(!ssb_is_fullscreen_cached_at(UINT64_C(3000), fake_quns_query));
+    CHECK_MSG(g_fake_quns_calls == 4, "calls=%d", g_fake_quns_calls);
+    g_fake_quns_hr = S_OK;
+    CHECK(!ssb_is_fullscreen_cached_at(UINT64_C(3000) + SSB_FULLSCREEN_CACHE_TTL_MS - 1u, fake_quns_query));
+    CHECK_MSG(g_fake_quns_calls == 4, "calls=%d", g_fake_quns_calls);
+    CHECK(ssb_is_fullscreen_cached_at(UINT64_C(3000) + SSB_FULLSCREEN_CACHE_TTL_MS, fake_quns_query));
+    CHECK_MSG(g_fake_quns_calls == 5, "calls=%d", g_fake_quns_calls);
+
+    /* ssb_mouse_proc forwards SSB_FLAG_FULLSCREEN from primed cache. */
+    ssb_hook_context_t ctx;
+    memset(&ctx, 0, sizeof(ctx));
+    memset(&g_spy_last_ev, 0, sizeof(g_spy_last_ev));
+    g_spy_calls = 0;
+    g_spy_action = SSB_ACTION_PASS;
+    t_on_wheel = spy_wheel_cb;
+    t_ctx = &ctx;
+
+    MSLLHOOKSTRUCT ms;
+    memset(&ms, 0, sizeof(ms));
+    ms.pt.x = -32000;
+    ms.pt.y = -32000;
+    ms.mouseData = (DWORD)((uint32_t)(uint16_t)(int16_t)(120) << 16);
+
+    t_fullscreen_cache.valid = true;
+    t_fullscreen_cache.is_fullscreen = true;
+    t_fullscreen_cache.expires_ms = GetTickCount64() + UINT64_C(60000);
+    (void)ssb_mouse_proc(HC_ACTION, WM_MOUSEWHEEL, (LPARAM)&ms);
+    CHECK(g_spy_calls == 1);
+    CHECK((g_spy_last_ev.flags & SSB_FLAG_FULLSCREEN) != 0u);
+
+    t_fullscreen_cache.is_fullscreen = false;
+    (void)ssb_mouse_proc(HC_ACTION, WM_MOUSEWHEEL, (LPARAM)&ms);
+    CHECK(g_spy_calls == 2);
+    CHECK((g_spy_last_ev.flags & SSB_FLAG_FULLSCREEN) == 0u);
+
+    t_on_wheel = NULL;
+    t_ctx = NULL;
+
+    /* Live Win32 SHQueryUserNotificationState call links and returns 0 or SSB_FLAG_FULLSCREEN. */
+    memset(&t_fullscreen_cache, 0, sizeof(t_fullscreen_cache));
+    uint32_t live_flag = ssb_query_fullscreen_flag();
+    CHECK(live_flag == 0u || live_flag == SSB_FLAG_FULLSCREEN);
+}
+
 int main(void) {
     test_now_us_monotonic_and_non_overflow();
     test_proc_cache_hit_ttl_and_eviction();
@@ -1040,11 +1142,12 @@ int main(void) {
     test_hook_run_and_concurrent_stop_lifecycle();
     test_config_watcher_live_reload();
     test_single_instance_mutex_guard();
+    test_fullscreen_notification_state_cache_and_mouse_proc();
 
     if (g_failures != 0) {
         fprintf(stderr, "hook_win_tests: %d failure(s)\n", g_failures);
         return 1;
     }
-    fprintf(stdout, "hook_win_tests: all 8 suites passed\n");
+    fprintf(stdout, "hook_win_tests: all 9 suites passed\n");
     return 0;
 }

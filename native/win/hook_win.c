@@ -13,6 +13,7 @@
 #endif
 
 #include <windows.h>
+#include <shellapi.h>
 #include <limits.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -23,6 +24,7 @@
 
 #define SSB_PROC_CACHE_SIZE 16u
 #define SSB_PROC_CACHE_TTL_MS 2000u
+#define SSB_FULLSCREEN_CACHE_TTL_MS 500u
 #define SSB_PROC_NAME_MAX 96u
 #define SSB_LOG_RING_SIZE 32u
 #define SSB_CONFIG_PATH_MAX 1024u
@@ -37,6 +39,12 @@ typedef struct {
     uint8_t name[SSB_PROC_NAME_MAX];
     size_t name_len;
 } ssb_proc_entry_t;
+
+typedef struct {
+    bool valid;
+    bool is_fullscreen;
+    ULONGLONG expires_ms;
+} ssb_fullscreen_cache_t;
 
 typedef struct {
     int32_t delta;
@@ -56,6 +64,7 @@ static __declspec(thread) bool t_need_tick = false;
 static __declspec(thread) LARGE_INTEGER t_qpc_freq = { 0 };
 static __declspec(thread) ssb_proc_entry_t t_proc_cache[SSB_PROC_CACHE_SIZE];
 static __declspec(thread) uint32_t t_proc_cache_next = 0u;
+static __declspec(thread) ssb_fullscreen_cache_t t_fullscreen_cache = { false, false, 0u };
 static __declspec(thread) ssb_log_entry_t t_log_ring[SSB_LOG_RING_SIZE];
 static __declspec(thread) uint32_t t_log_head = 0u;
 static __declspec(thread) uint32_t t_log_tail = 0u;
@@ -211,6 +220,37 @@ static uint32_t ssb_query_modifier_flags(void) {
     );
 }
 
+typedef HRESULT (*ssb_quns_query_fn_t)(QUERY_USER_NOTIFICATION_STATE *out_state);
+
+static bool ssb_notification_state_is_fullscreen(QUERY_USER_NOTIFICATION_STATE state) {
+    return state == QUNS_RUNNING_D3D_FULL_SCREEN || state == QUNS_BUSY;
+}
+
+static HRESULT ssb_query_user_notification_state_win32(QUERY_USER_NOTIFICATION_STATE *out_state) {
+    return SHQueryUserNotificationState(out_state);
+}
+
+static bool ssb_is_fullscreen_cached_at(ULONGLONG now_ms, ssb_quns_query_fn_t query_fn) {
+    if (t_fullscreen_cache.valid && now_ms < t_fullscreen_cache.expires_ms) {
+        return t_fullscreen_cache.is_fullscreen;
+    }
+    QUERY_USER_NOTIFICATION_STATE state = QUNS_ACCEPTS_NOTIFICATIONS;
+    bool fullscreen = false;
+    if (query_fn && SUCCEEDED(query_fn(&state))) {
+        fullscreen = ssb_notification_state_is_fullscreen(state);
+    }
+    t_fullscreen_cache.valid = true;
+    t_fullscreen_cache.is_fullscreen = fullscreen;
+    t_fullscreen_cache.expires_ms = now_ms + SSB_FULLSCREEN_CACHE_TTL_MS;
+    return fullscreen;
+}
+
+static uint32_t ssb_query_fullscreen_flag(void) {
+    return ssb_is_fullscreen_cached_at(GetTickCount64(), ssb_query_user_notification_state_win32)
+        ? SSB_FLAG_FULLSCREEN
+        : 0u;
+}
+
 static LRESULT CALLBACK ssb_mouse_proc(int nCode, WPARAM wParam, LPARAM lParam) {
     if (nCode == HC_ACTION && (wParam == WM_MOUSEWHEEL || wParam == WM_MOUSEHWHEEL)) {
         const MSLLHOOKSTRUCT *ms = (const MSLLHOOKSTRUCT *)lParam;
@@ -234,7 +274,9 @@ static LRESULT CALLBACK ssb_mouse_proc(int nCode, WPARAM wParam, LPARAM lParam) 
             ev.horizontal = (wParam == WM_MOUSEHWHEEL) ? 1u : 0u;
             ev.x = (int32_t)ms->pt.x;
             ev.y = (int32_t)ms->pt.y;
-            ev.flags = (injected ? SSB_FLAG_INJECTED : 0u) | ssb_query_modifier_flags();
+            ev.flags = (injected ? SSB_FLAG_INJECTED : 0u)
+                | ssb_query_modifier_flags()
+                | ssb_query_fullscreen_flag();
             ev.pid = (uint32_t)pid;
             ev.extra_info = (uint64_t)ms->dwExtraInfo;
             ev.time_us = ssb_now_us();
@@ -694,6 +736,7 @@ int32_t ssb_hook_run(
 
     memset(t_proc_cache, 0, sizeof(t_proc_cache));
     t_proc_cache_next = 0u;
+    memset(&t_fullscreen_cache, 0, sizeof(t_fullscreen_cache));
     t_log_head = 0u;
     t_log_tail = 0u;
     t_need_tick = false;

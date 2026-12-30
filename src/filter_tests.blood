@@ -84,12 +84,37 @@ test "normalize_excluded_apps strips paths, lowercases ASCII, preserves UTF-8, a
     assert norm == ["chrome.exe", "アプリ.exe", "superlongcustomapplicationname.exe"]
 }
 
+test "classify_wheel handles fullscreen flag precedence and exclude_fullscreen toggle" {
+    assert FLAG_FULLSCREEN == 16u32
+    assert (FLAG_FULLSCREEN & (FLAG_INJECTED | FLAG_CTRL | FLAG_SHIFT | FLAG_ALT)) == 0u32
+
+    let cfg = Config.default()
+    assert classify_wheel(120, FLAG_FULLSCREEN, 0u64, false, "game.exe", cfg) == .PassFullscreen
+    assert classify_wheel(120, FLAG_FULLSCREEN, 0u64, true, "game.exe", cfg) == .PassFullscreen
+    assert classify_wheel(120, FLAG_FULLSCREEN, 0u64, false, "chrome.exe", cfg) == .PassFullscreen
+    assert classify_wheel(120, FLAG_INJECTED | FLAG_FULLSCREEN, 999u64, false, "game.exe", cfg) == .PassFullscreen
+    assert classify_wheel(120, FLAG_ALT | FLAG_FULLSCREEN, 0u64, false, "game.exe", cfg) == .PassFullscreen
+
+    // Higher-precedence checks still win over PassFullscreen.
+    assert classify_wheel(120, FLAG_INJECTED | FLAG_FULLSCREEN, INJECT_TAG, false, "game.exe", cfg) == .PassSelfInjected
+    assert classify_wheel(0, FLAG_FULLSCREEN, 0u64, false, "game.exe", cfg) == .PassZeroDelta
+    let no_h = Config { smooth_horizontal: false, ..Config.default() }
+    assert classify_wheel(120, FLAG_FULLSCREEN, 0u64, true, "game.exe", no_h) == .PassHorizontalDisabled
+    assert classify_wheel(120, FLAG_CTRL | FLAG_FULLSCREEN, 0u64, false, "game.exe", cfg) == .PassModifier
+    assert classify_wheel(15, FLAG_FULLSCREEN, 0u64, false, "game.exe", cfg) == .PassFineDelta
+
+    // Disabling exclude_fullscreen ignores FLAG_FULLSCREEN.
+    let smooth_fs = Config { exclude_fullscreen: false, ..Config.default() }
+    assert classify_wheel(120, FLAG_FULLSCREEN, 0u64, false, "notepad.exe", smooth_fs) == .Capture
+    assert classify_wheel(120, FLAG_FULLSCREEN, 0u64, false, "chrome.exe", smooth_fs) == .PassExcludedApp
+}
+
 @budget(max_heap_allocs: 0)
 priv fn filter_hot_path_zero_alloc(
     cfg: Config,
     captured_bytes: [u8],
     trailing_slash_bytes: [u8],
-) -> (bool, bool, bool, bool, WheelDecision, WheelDecision) {
+) -> (bool, bool, bool, bool, WheelDecision, WheelDecision, WheelDecision) {
     let long_excluded = "C:\\Program Files\\Google\\Chrome\\Application\\CHROME.EXE"
     let utf8_excluded = "C:\\Apps\\日本語\\アプリ.EXE"
 
@@ -99,7 +124,8 @@ priv fn filter_hot_path_zero_alloc(
     let e4 = is_excluded_app(trailing_slash_bytes, cfg.excluded_apps)
     let d1 = classify_wheel(120, 0u32, 0u64, false, long_excluded, cfg)
     let d2 = classify_wheel(120, 0u32, 0u64, false, captured_bytes, cfg)
-    (e1, e2, e3, e4, d1, d2)
+    let d3 = classify_wheel(120, FLAG_FULLSCREEN, 0u64, false, captured_bytes, cfg)
+    (e1, e2, e3, e4, d1, d2, d3)
 }
 
 test "exclusion matching allocates zero heap memory for >23-byte paths and UTF-8 names" {
@@ -120,4 +146,5 @@ test "exclusion matching allocates zero heap memory for >23-byte paths and UTF-8
     assert !res.3
     assert res.4 == .PassExcludedApp
     assert res.5 == .Capture
+    assert res.6 == .PassFullscreen
 }

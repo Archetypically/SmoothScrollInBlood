@@ -31,6 +31,7 @@ pub struct Config {
     pub pass_fine_deltas: bool = true
     pub pass_ctrl_wheel: bool = true
     pub pass_shift_wheel: bool = false
+    pub exclude_fullscreen: bool = true
     pub reverse_cancels: bool = true
     pub excluded_apps: Vec<str> = []
 }
@@ -64,6 +65,7 @@ pub fn Config.default() -> Config {
         pass_fine_deltas: true,
         pass_ctrl_wheel: true,
         pass_shift_wheel: false,
+        exclude_fullscreen: true,
         reverse_cancels: true,
         excluded_apps: default_excluded_apps(),
     }
@@ -80,6 +82,7 @@ pub fn Config.sanitized(c: Config) -> Config {
         pass_fine_deltas: c.pass_fine_deltas,
         pass_ctrl_wheel: c.pass_ctrl_wheel,
         pass_shift_wheel: c.pass_shift_wheel,
+        exclude_fullscreen: c.exclude_fullscreen,
         reverse_cancels: c.reverse_cancels,
         excluded_apps: normalize_excluded_apps(c.excluded_apps),
     }
@@ -107,6 +110,7 @@ priv struct ConfigWire {
     pass_fine_deltas: bool = true
     pass_ctrl_wheel: bool = true
     pass_shift_wheel: bool = false
+    exclude_fullscreen: bool = true
     reverse_cancels: bool = true
     excluded_apps: Option<Vec<str>> = .None
 }
@@ -127,6 +131,7 @@ pub fn Config.from_json(text: str) -> Config fails { std.json.Bad } {
         pass_fine_deltas: w.pass_fine_deltas,
         pass_ctrl_wheel: w.pass_ctrl_wheel,
         pass_shift_wheel: w.pass_shift_wheel,
+        exclude_fullscreen: w.exclude_fullscreen,
         reverse_cancels: w.reverse_cancels,
         excluded_apps: excluded,
     })
