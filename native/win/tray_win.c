@@ -464,6 +464,10 @@ static LRESULT CALLBACK ssb_tray_wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
         return DefWindowProcW(hwnd, msg, wp, lp);
     case WM_QUERYENDSESSION:
         return TRUE;
+    case WM_CLOSE:
+        ssb_tray_remove_icon(hwnd);
+        ssb_tray_emit_action(SSB_TRAY_ACTION_QUIT);
+        return 0;
     case WM_ENDSESSION:
         if (wp) {
             ssb_tray_remove_icon(hwnd);

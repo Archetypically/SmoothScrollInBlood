@@ -41,7 +41,7 @@ jobs:
         run: task verify
 
   windows:
-    name: Windows x64 (check, lint, test, win-native, build, smoke)
+    name: Windows x64 (check, lint, test, win-native, build, installer, smoke)
     runs-on: windows-2025
     timeout-minutes: 30
     defaults:
@@ -61,24 +61,26 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Locate LLVM clang and lld-link
+      - name: Locate LLVM clang, lld-link, and llvm-rc
         run: |
           set -euo pipefail
           llvm_bin=""
           for dir in "/c/Program Files/LLVM/bin" "$(dirname "$(command -v clang.exe 2>/dev/null || echo /nonexistent)")"; do
-            if [ -x "$dir/clang.exe" ] && [ -x "$dir/lld-link.exe" ]; then
+            if [ -x "$dir/clang.exe" ] && [ -x "$dir/lld-link.exe" ] && [ -x "$dir/llvm-rc.exe" ]; then
               llvm_bin="$dir"
               break
             fi
           done
           if [ -z "$llvm_bin" ]; then
-            echo "::error::Could not find LLVM clang.exe and lld-link.exe on this runner."
+            echo "::error::Could not find LLVM clang.exe, lld-link.exe, and llvm-rc.exe on this runner."
             exit 1
           fi
           printf '%s\n' "$(cygpath -w "$llvm_bin")" >> "$GITHUB_PATH"
           printf 'BLOOD_CC=%s\n' "$(cygpath -w "$llvm_bin/clang.exe")" >> "$GITHUB_ENV"
+          printf 'BLOOD_RC=%s\n' "$(cygpath -w "$llvm_bin/llvm-rc.exe")" >> "$GITHUB_ENV"
           "$llvm_bin/clang.exe" --version
           "$llvm_bin/lld-link.exe" --version
+          "$llvm_bin/llvm-rc.exe" /? >/dev/null || true
 
       - name: Install pinned Blood and Task for Windows x64
         run: |
@@ -116,7 +118,7 @@ jobs:
           test -f "$tmp_u/task/task.exe"
           printf '%s\n' "$(cygpath -w "$tmp_u/task")" >> "$GITHUB_PATH"
 
-      - name: Run check, lint, test, win-native, build, and smoke checks
+      - name: Run check, lint, test, win-native, build, smoke, and installer verification
         run: |
           set -euo pipefail
           blood --version
@@ -126,16 +128,50 @@ jobs:
           task test
           task test:win-native
           task smoke
+          task smoke:installer
 
-      - name: Generate SHA-256 checksum for smoothscroll.exe
+      - name: Verify PE subsystems (GUI for .exe/installer, CUI for .com)
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import struct, sys
+
+          def pe_subsystem(path: str) -> int:
+              with open(path, "rb") as f:
+                  data = f.read()
+              if data[:2] != b"MZ":
+                  raise RuntimeError(f"{path}: missing MZ header")
+              pe_off = struct.unpack_from("<I", data, 0x3C)[0]
+              if data[pe_off:pe_off + 4] != b"PE\x00\x00":
+                  raise RuntimeError(f"{path}: missing PE signature")
+              opt_off = pe_off + 24
+              magic = struct.unpack_from("<H", data, opt_off)[0]
+              if magic not in (0x10B, 0x20B):
+                  raise RuntimeError(f"{path}: unexpected PE optional magic {magic:#x}")
+              return struct.unpack_from("<H", data, opt_off + 68)[0]
+
+          checks = [
+              ("build/smoothscroll.exe", 2),
+              ("build/smoothscroll.com", 3),
+              ("build/SmoothScrollInBlood-Setup.exe", 2),
+          ]
+          for path, expected in checks:
+              got = pe_subsystem(path)
+              print(f"{path}: PE subsystem={got} (expected {expected})")
+              if got != expected:
+                  sys.exit(f"ERROR: {path} subsystem={got}, expected {expected}")
+          PY
+
+      - name: Generate SHA-256 checksums for Windows build artifacts
         run: |
           set -euo pipefail
           cd build
           test -f smoothscroll.exe
-          sum="$(sha256sum smoothscroll.exe)"
-          printf '%s  smoothscroll.exe\n' "${sum%% *}" > smoothscroll.exe.sha256
-          sha256sum -c smoothscroll.exe.sha256
-          cat smoothscroll.exe.sha256
+          test -f smoothscroll.com
+          test -f SmoothScrollInBlood-Setup.exe
+          sha256sum smoothscroll.exe smoothscroll.com SmoothScrollInBlood-Setup.exe > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          cat SHA256SUMS.txt
 
       - name: Upload Windows x64 test artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -143,6 +179,8 @@ jobs:
           name: smoothscroll-windows-x64
           path: |
             build/smoothscroll.exe
-            build/smoothscroll.exe.sha256
+            build/smoothscroll.com
+            build/SmoothScrollInBlood-Setup.exe
+            build/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 14

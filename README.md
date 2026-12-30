@@ -32,17 +32,24 @@ export PATH="$HOME/.blood/bin:$HOME/.local/bin:$PATH"
 task verify
 ```
 
-### Prebuilt Windows CI Artifact
+### Windows Releases & Installer
 
-To test Spikes 1–3 on Windows without installing Blood or LLVM locally, download the `smoothscroll-windows-x64` artifact from any passing **CI** workflow run on GitHub Actions (retained for 14 days). Extract the archive, optionally verify `smoothscroll.exe` against `smoothscroll.exe.sha256`, and run:
+Prebuilt Windows x64 binaries are published on GitHub Releases (and attached to passing CI runs for 14 days):
+
+- **Installer (`SmoothScrollInBlood-<version>-windows-x64-Setup.exe`):** Clean per-user native Windows installer (no UAC required). Installs `smoothscroll.exe` and `smoothscroll.com` to `%LOCALAPPDATA%\Programs\SmoothScrollInBlood`, optionally configures **Start with Windows** and user `PATH`, creates a Start Menu shortcut, and registers cleanly in Windows **Installed Apps** / **Add or Remove Programs**. Supports headless automation via `--silent`, `--dir <path>`, `--no-autostart`, `--no-path`, `--no-launch`, and `--uninstall`.
+- **Portable archive (`SmoothScrollInBlood-<version>-windows-x64-portable.zip`):** Standalone `smoothscroll.exe` (`SUBSYSTEM:WINDOWS`, zero console window flash on Explorer/Startup launch), `smoothscroll.com` (console CLI shim), `README.md`, and `SHA256SUMS.txt`.
+
+Verify checksums and run from PowerShell:
 
 ```powershell
-# Compare SHA-256 with smoothscroll.exe.sha256
+# Compare SHA-256 against SHA256SUMS.txt
 Get-FileHash .\smoothscroll.exe -Algorithm SHA256
-Get-Content .\smoothscroll.exe.sha256
+Get-Content .\SHA256SUMS.txt
 
-# Run Spike 1 (observe), Spike 2 (reemit), or Spike 3 (smooth)
-.\smoothscroll.exe --mode observe
+# CLI flags print to your terminal via smoothscroll.com (Windows PATHEXT prefers .com over .exe)
+.\smoothscroll --version
+.\smoothscroll --dump-config
+.\smoothscroll --mode observe
 ```
 
 ## Task Reference
@@ -55,11 +62,14 @@ Get-Content .\smoothscroll.exe.sha256
 | `task lint` | Lint Blood code with `blood lint` |
 | `task test` | Run unit, property, engine, and C-callback tests |
 | `task test:verbose` | Run tests with `--show-output` |
-| `task test:win-native` | Compile and run headless Win32 C unit tests for `hook_win.c` and `tray_win.c` (Windows) |
-| `task build` | Build release binary to `build/smoothscroll` (or `.exe`) |
-| `task build:dev` | Build dev binary to `build/smoothscroll` (or `.exe`) |
+| `task test:win-native` | Compile and run headless Win32 C unit tests for hook, tray, CLI shim, and installer (Windows) |
+| `task build` | Build release binary to `build/smoothscroll` (plus `build/smoothscroll.com` on Windows) |
+| `task build:dev` | Build dev binary to `build/smoothscroll` (plus `build/smoothscroll.com` on Windows) |
+| `task build:com` | Build Windows `.com` console CLI shim to `build/smoothscroll.com` (Windows) |
+| `task build:installer` | Build single-file native installer `build/SmoothScrollInBlood-Setup.exe` (Windows) |
+| `task smoke:installer` | Run end-to-end silent install and uninstall smoke test (Windows) |
 | `task emit-win-ir` | Emit `x86_64-pc-windows-msvc` LLVM IR to `build/win-ir` |
-| `task verify` | Run `check`, `lint`, `test`, `test:win-native` (Windows), `build`, smoke checks, and `emit-win-ir` (non-Windows) |
+| `task verify` | Run `check`, `lint`, `test`, `test:win-native` (Windows), `build`, smoke checks, installer smoke (Windows), and `emit-win-ir` (non-Windows) |
 | `task run -- <args>` | Build and run with arbitrary CLI arguments |
 | `task motion-trace` | Run deterministic offline scroll motion trace simulator |
 | `task spike:1` | **Spike 1 (Windows):** Hook wheel, log deltas, pass everything through |
@@ -150,6 +160,8 @@ Example `config.json`:
 | `native/win/tray_win.c` | Windows `Shell_NotifyIconW` notification-area icon, context menu, and autostart helper |
 | `native/win/hook_win_tests.c` | Standalone headless Win32 C unit tests for `hook_win.c` |
 | `native/win/tray_win_tests.c` | Standalone headless Win32 C unit tests for `tray_win.c` |
+| `native/win/cli_shim_win.c` | Windows `.com` console CLI shim forwarding stdio/exit codes to `smoothscroll.exe` |
+| `native/win/installer_win.c` | Single-file native Windows installer & uninstaller (`SmoothScrollInBlood-Setup.exe`) |
 | `native/stub/hook_stub.c` | Non-Windows stub implementation for the wheel hook |
 | `native/stub/tray_stub.c` | Non-Windows stub implementation for the system tray |
 | `native/common/test_driver.c` | Cross-platform scripted C->Blood callback test driver |
@@ -161,7 +173,6 @@ Example `config.json`:
 
 - **Elevated windows (Windows UIPI):** A non-elevated utility cannot intercept or inject wheel events for elevated (Administrator) windows. This is a Windows security rule, not a bug.
 - **Experimental Windows target:** Blood's `x86_64-pc-windows-msvc` target is experimental throughout `0.x`.
-- **Console subsystem during spikes:** Builds currently use the console subsystem for easy delta logging; packaging with `-Wl,/SUBSYSTEM:WINDOWS`, an embedded `.ico`, and a `.com` CLI shim is tracked separately.
 
 ## Further Reading
 
