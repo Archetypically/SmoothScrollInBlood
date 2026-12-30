@@ -47,13 +47,14 @@ jobs:
           persist-credentials: false
 
       - name: Resolve release version
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             tag="${GITHUB_REF#refs/tags/}"
           else
-            tag="${{ inputs.tag }}"
-            tag="${tag:-v0.1.0}"
+            tag="${INPUT_TAG:-v0.1.0}"
           fi
           ver="${tag#v}"
           printf 'RELEASE_TAG=%s\n' "$tag" >> "$GITHUB_ENV"

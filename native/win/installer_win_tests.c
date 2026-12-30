@@ -101,6 +101,12 @@ static void test_parse_args(void) {
     ASSERT_TRUE(opt.remove_config);
 
     ssb_inst_options_init(&opt);
+    wchar_t *argv3[] = { L"C:\\Programs\\SmoothScrollInBlood\\SmoothScrollInBlood-Uninstall.exe" };
+    ASSERT_TRUE(ssb_inst_parse_args(1, argv3, &opt));
+    ASSERT_TRUE(opt.uninstall);
+    ASSERT_TRUE(!opt.silent);
+
+    ssb_inst_options_init(&opt);
     wchar_t *argv_bad[] = { L"setup.exe", L"--unknown" };
     ASSERT_TRUE(!ssb_inst_parse_args(2, argv_bad, &opt));
 }

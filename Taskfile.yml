@@ -166,7 +166,11 @@ tasks:
         set -euo pipefail
         smoke_dir="$(pwd)/build/installer-smoke-dir"
         rm -rf "$smoke_dir"
-        win_dir="$(cygpath -w "$smoke_dir")"
+        if command -v cygpath >/dev/null 2>&1; then
+          win_dir="$(cygpath -w "$smoke_dir")"
+        else
+          win_dir="$smoke_dir"
+        fi
         ./{{.INSTALLER_BIN}} --silent --no-launch --no-autostart --no-path --dir "$win_dir"
         test -f "$smoke_dir/smoothscroll.exe"
         test -f "$smoke_dir/smoothscroll.com"

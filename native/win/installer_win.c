@@ -266,10 +266,25 @@ static void ssb_inst_options_init(SsbInstOptions *opt) {
     opt->launch_after = true;
 }
 
+static bool ssb_inst_ends_with_ci(const wchar_t *str, const wchar_t *suffix) {
+    if (!str || !suffix) {
+        return false;
+    }
+    size_t slen = wcslen(str);
+    size_t suflen = wcslen(suffix);
+    if (slen < suflen) {
+        return false;
+    }
+    return ssb_inst_str_eq_ci(str + (slen - suflen), suffix);
+}
+
 /* Parses argv[1..argc-1] into SsbInstOptions. Returns false on unknown or malformed flags. */
 static bool ssb_inst_parse_args(int argc, wchar_t **argv, SsbInstOptions *opt) {
     if (!opt) {
         return false;
+    }
+    if (argc > 0 && argv && argv[0] && ssb_inst_ends_with_ci(argv[0], L"-uninstall.exe")) {
+        opt->uninstall = true;
     }
     for (int i = 1; i < argc; i++) {
         const wchar_t *arg = argv[i];
@@ -437,7 +452,7 @@ static SsbPalette ssb_get_palette(bool dark) {
 }
 
 static bool ssb_inst_join_path(const wchar_t *dir, const wchar_t *leaf, wchar_t *out, size_t cap) {
-    int n = _snwprintf(out, cap, L"%ls\\%ls", dir, leaf);
+    int n = swprintf(out, cap, L"%ls\\%ls", dir, leaf);
     return n > 0 && (size_t)n < cap;
 }
 
@@ -448,7 +463,7 @@ static bool ssb_inst_default_dir(wchar_t *out, size_t cap) {
         return false;
     }
     wchar_t combined[SSB_INST_PATH_CAP];
-    int len = _snwprintf(combined, SSB_INST_PATH_CAP, L"%ls\\Programs\\%ls", base, SSB_INST_APP_NAME);
+    int len = swprintf(combined, SSB_INST_PATH_CAP, L"%ls\\Programs\\%ls", base, SSB_INST_APP_NAME);
     if (len <= 0 || (size_t)len >= SSB_INST_PATH_CAP) {
         return false;
     }
@@ -539,7 +554,7 @@ static bool ssb_inst_extract_resource(WORD res_id, const wchar_t *dest_path, DWO
     }
 
     wchar_t tmp_path[SSB_INST_PATH_CAP];
-    int n = _snwprintf(tmp_path, SSB_INST_PATH_CAP, L"%ls.tmp", dest_path);
+    int n = swprintf(tmp_path, SSB_INST_PATH_CAP, L"%ls.tmp", dest_path);
     if (n <= 0 || (size_t)n >= SSB_INST_PATH_CAP) {
         return false;
     }
@@ -580,7 +595,7 @@ static bool ssb_inst_shortcut_path(wchar_t *out, size_t cap) {
     if (n == 0u || n >= SSB_INST_PATH_CAP) {
         return false;
     }
-    int len = _snwprintf(
+    int len = swprintf(
         out, cap, L"%ls\\Microsoft\\Windows\\Start Menu\\Programs\\%ls.lnk", appdata, SSB_INST_APP_NAME
     );
     return len > 0 && (size_t)len < cap;
@@ -649,9 +664,9 @@ static bool ssb_inst_write_uninstall_reg(
     wchar_t uninstall_cmd[SSB_INST_PATH_CAP + 32u];
     wchar_t quiet_cmd[SSB_INST_PATH_CAP + 48u];
     wchar_t icon_val[SSB_INST_PATH_CAP + 8u];
-    (void)_snwprintf(uninstall_cmd, SSB_INST_PATH_CAP + 32u, L"\"%ls\" --uninstall", uninstaller_path);
-    (void)_snwprintf(quiet_cmd, SSB_INST_PATH_CAP + 48u, L"\"%ls\" --uninstall --silent", uninstaller_path);
-    (void)_snwprintf(icon_val, SSB_INST_PATH_CAP + 8u, L"%ls,0", exe_path);
+    (void)swprintf(uninstall_cmd, SSB_INST_PATH_CAP + 32u, L"\"%ls\" --uninstall", uninstaller_path);
+    (void)swprintf(quiet_cmd, SSB_INST_PATH_CAP + 48u, L"\"%ls\" --uninstall --silent", uninstaller_path);
+    (void)swprintf(icon_val, SSB_INST_PATH_CAP + 8u, L"%ls,0", exe_path);
 
     DWORD kb = (total_bytes + 1023u) / 1024u;
     if (kb == 0u) {
@@ -690,7 +705,7 @@ static bool ssb_inst_set_autostart(const wchar_t *exe_path, bool enable) {
             return false;
         }
         wchar_t quoted[SSB_INST_PATH_CAP + 4u];
-        (void)_snwprintf(quoted, SSB_INST_PATH_CAP + 4u, L"\"%ls\"", exe_path);
+        (void)swprintf(quoted, SSB_INST_PATH_CAP + 4u, L"\"%ls\"", exe_path);
         bool ok = ssb_inst_reg_set_sz(hkey, SSB_INST_AUTOSTART_VAL, quoted);
         (void)RegCloseKey(hkey);
         return ok;
@@ -773,14 +788,30 @@ static bool ssb_inst_update_user_path(const wchar_t *dir, bool add) {
     return ok;
 }
 
+static bool g_pending_self_delete = false;
+static wchar_t g_self_delete_exe[SSB_INST_PATH_CAP];
+static wchar_t g_self_delete_dir[SSB_INST_PATH_CAP];
+
 static void ssb_inst_schedule_self_delete(const wchar_t *self_path, const wchar_t *dir_path) {
     /* Schedule removal of the uninstaller copy and empty install directory after this process exits. */
     (void)MoveFileExW(self_path, NULL, MOVEFILE_DELAY_UNTIL_REBOOT);
+
+    wchar_t sys_dir[SSB_INST_PATH_CAP];
+    UINT sys_len = GetSystemDirectoryW(sys_dir, SSB_INST_PATH_CAP);
+    if (sys_len == 0u || sys_len >= SSB_INST_PATH_CAP) {
+        return;
+    }
+    wchar_t cmd_exe[SSB_INST_PATH_CAP];
+    if (!ssb_inst_join_path(sys_dir, L"cmd.exe", cmd_exe, SSB_INST_PATH_CAP)) {
+        return;
+    }
+
     wchar_t cmd[SSB_INST_PATH_CAP * 2u + 128u];
-    int n = _snwprintf(
+    int n = swprintf(
         cmd,
         SSB_INST_PATH_CAP * 2u + 128u,
-        L"cmd.exe /C ping 127.0.0.1 -n 2 >NUL & del /F /Q \"%ls\" >NUL 2>&1 & rmdir \"%ls\" >NUL 2>&1",
+        L"\"%ls\" /C ping 127.0.0.1 -n 2 >NUL & del /F /Q \"%ls\" >NUL 2>&1 & rmdir \"%ls\" >NUL 2>&1",
+        cmd_exe,
         self_path,
         dir_path
     );
@@ -794,7 +825,7 @@ static void ssb_inst_schedule_self_delete(const wchar_t *self_path, const wchar_
     si.cb = (DWORD)sizeof(si);
     si.dwFlags = STARTF_USESHOWWINDOW;
     si.wShowWindow = SW_HIDE;
-    if (CreateProcessW(NULL, cmd, NULL, NULL, FALSE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi)) {
+    if (CreateProcessW(cmd_exe, cmd, NULL, NULL, FALSE, CREATE_NO_WINDOW, NULL, sys_dir, &si, &pi)) {
         (void)CloseHandle(pi.hThread);
         (void)CloseHandle(pi.hProcess);
     }
@@ -816,7 +847,7 @@ static bool ssb_inst_perform_install(HWND hwnd, const SsbInstOptions *opt, wchar
 
     ssb_inst_report_progress(hwnd, 25, L"Preparing install folder...");
     if (!ssb_inst_mkdir_recursive(opt->install_dir)) {
-        (void)_snwprintf(err_buf, err_cap, L"Could not create install directory:\n%ls", opt->install_dir);
+        (void)swprintf(err_buf, err_cap, L"Could not create install directory:\n%ls", opt->install_dir);
         return false;
     }
 
@@ -826,7 +857,7 @@ static bool ssb_inst_perform_install(HWND hwnd, const SsbInstOptions *opt, wchar
     if (!ssb_inst_join_path(opt->install_dir, L"smoothscroll.exe", exe_path, SSB_INST_PATH_CAP) ||
         !ssb_inst_join_path(opt->install_dir, L"smoothscroll.com", com_path, SSB_INST_PATH_CAP) ||
         !ssb_inst_join_path(opt->install_dir, L"SmoothScrollInBlood-Uninstall.exe", uninst_path, SSB_INST_PATH_CAP)) {
-        (void)_snwprintf(err_buf, err_cap, L"Install directory path is too long.");
+        (void)swprintf(err_buf, err_cap, L"Install directory path is too long.");
         return false;
     }
 
@@ -834,13 +865,13 @@ static bool ssb_inst_perform_install(HWND hwnd, const SsbInstOptions *opt, wchar
     DWORD com_sz = 0u;
     ssb_inst_report_progress(hwnd, 45, L"Installing smoothscroll.exe...");
     if (!ssb_inst_extract_resource(SSB_INST_RES_EXE, exe_path, &exe_sz)) {
-        (void)_snwprintf(err_buf, err_cap, L"Failed to write smoothscroll.exe. Make sure it is not locked by another process.");
+        (void)swprintf(err_buf, err_cap, L"Failed to write smoothscroll.exe. Make sure it is not locked by another process.");
         return false;
     }
 
     ssb_inst_report_progress(hwnd, 60, L"Installing smoothscroll.com CLI shim...");
     if (!ssb_inst_extract_resource(SSB_INST_RES_COM, com_path, &com_sz)) {
-        (void)_snwprintf(err_buf, err_cap, L"Failed to write smoothscroll.com.");
+        (void)swprintf(err_buf, err_cap, L"Failed to write smoothscroll.com.");
         return false;
     }
 
@@ -856,7 +887,7 @@ static bool ssb_inst_perform_install(HWND hwnd, const SsbInstOptions *opt, wchar
 
     ssb_inst_report_progress(hwnd, 90, L"Registering SmoothScrollInBlood...");
     if (!ssb_inst_write_uninstall_reg(opt->install_dir, exe_path, uninst_path, exe_sz + com_sz)) {
-        (void)_snwprintf(err_buf, err_cap, L"Failed to write Windows uninstall registration.");
+        (void)swprintf(err_buf, err_cap, L"Failed to write Windows uninstall registration.");
         return false;
     }
 
@@ -922,7 +953,9 @@ static bool ssb_inst_perform_uninstall(HWND hwnd, const SsbInstOptions *opt, wch
         wchar_t self_path[SSB_INST_PATH_CAP];
         DWORD self_len = GetModuleFileNameW(NULL, self_path, SSB_INST_PATH_CAP);
         if (self_len > 0u && self_len < SSB_INST_PATH_CAP && ssb_inst_str_eq_ci(self_path, uninst_path)) {
-            ssb_inst_schedule_self_delete(uninst_path, opt->install_dir);
+            (void)wcscpy_s(g_self_delete_exe, SSB_INST_PATH_CAP, uninst_path);
+            (void)wcscpy_s(g_self_delete_dir, SSB_INST_PATH_CAP, opt->install_dir);
+            g_pending_self_delete = true;
         } else {
             (void)DeleteFileW(uninst_path);
             (void)RemoveDirectoryW(opt->install_dir);
@@ -1118,7 +1151,7 @@ static void ssb_paint_installer(HWND hwnd, HDC hdc, RECT client) {
 
     /* Version pill next to title */
     wchar_t pill_txt[32];
-    (void)_snwprintf(pill_txt, 32u, L"v%ls", SSB_INST_VERSION);
+    (void)swprintf(pill_txt, 32u, L"v%ls", SSB_INST_VERSION);
     int px = htx + title_sz.cx + ssb_scale(10);
     RECT r_pill = { px, hy + ssb_scale(9), px + ssb_scale(48), hy + ssb_scale(29) };
     if (r_pill.right < w - pad) {
@@ -1219,7 +1252,7 @@ static void ssb_paint_installer(HWND hwnd, HDC hdc, RECT client) {
         SetTextColor(hdc, pal.ink_secondary);
         RECT r_p = { card.left + ssb_scale(18), card.top + ssb_scale(44), card.right - ssb_scale(18), card.top + ssb_scale(84) };
         wchar_t msg[SSB_INST_PATH_CAP + 96u];
-        (void)_snwprintf(
+        (void)swprintf(
             msg, SSB_INST_PATH_CAP + 96u,
             L"This removes binaries, Start Menu shortcut, startup entry, and user PATH entry from:\n%ls",
             g_opt.install_dir
@@ -1326,6 +1359,9 @@ static void ssb_paint_installer(HWND hwnd, HDC hdc, RECT client) {
 }
 
 static SsbHitId ssb_hit_test(POINT pt) {
+    if (g_worker_running) {
+        return HIT_NONE;
+    }
     if (PtInRect(&g_rc_change_dir, pt)) return HIT_CHANGE_DIR;
     if (PtInRect(&g_rc_opt_autostart, pt)) return HIT_OPT_AUTOSTART;
     if (PtInRect(&g_rc_opt_path, pt)) return HIT_OPT_PATH;
@@ -1372,6 +1408,9 @@ static void ssb_start_worker(HWND hwnd, bool uninstall_mode) {
     g_worker_running = true;
     g_uninstall_mode_ran = uninstall_mode;
     g_view = VIEW_WORKING;
+    g_hover_id = HIT_NONE;
+    g_press_id = HIT_NONE;
+    ssb_clear_hit_rects();
     g_progress_pct = 5;
     (void)wcscpy_s(g_status_text, 256u, L"Starting...");
     (void)InvalidateRect(hwnd, NULL, FALSE);
@@ -1416,6 +1455,9 @@ static void ssb_activate_hit(HWND hwnd, SsbHitId hit) {
     case HIT_SECONDARY_BTN:
         if (g_view == VIEW_INSTALL && g_existing_install) {
             g_view = VIEW_UNINSTALL_CONFIRM;
+            g_hover_id = HIT_NONE;
+            g_press_id = HIT_NONE;
+            ssb_clear_hit_rects();
         } else if (g_view == VIEW_UNINSTALL_CONFIRM) {
             (void)DestroyWindow(hwnd);
         }
@@ -1480,6 +1522,13 @@ static LRESULT CALLBACK ssb_inst_wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
     case WM_MOUSELEAVE:
         if (g_hover_id != HIT_NONE) {
             g_hover_id = HIT_NONE;
+            (void)InvalidateRect(hwnd, NULL, FALSE);
+        }
+        return 0;
+
+    case WM_CAPTURECHANGED:
+        if (g_press_id != HIT_NONE) {
+            g_press_id = HIT_NONE;
             (void)InvalidateRect(hwnd, NULL, FALSE);
         }
         return 0;
@@ -1582,7 +1631,7 @@ static LRESULT CALLBACK ssb_inst_wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
                 );
             } else {
                 (void)wcscpy_s(g_result_title, 128u, L"SmoothScrollInBlood is ready");
-                (void)_snwprintf(
+                (void)swprintf(
                     g_result_detail, 320u,
                     L"Installed to %ls.\n\nLook for the blood-drop icon in your system tray to pause, reload, or open config.json.",
                     g_opt.install_dir
@@ -1656,6 +1705,9 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmdline, int show) {
         bool ok = g_opt.uninstall
             ? ssb_inst_perform_uninstall(NULL, &g_opt, err, 320u)
             : ssb_inst_perform_install(NULL, &g_opt, err, 320u);
+        if (g_pending_self_delete) {
+            ssb_inst_schedule_self_delete(g_self_delete_exe, g_self_delete_dir);
+        }
         return ok ? 0 : 1;
     }
 
@@ -1709,6 +1761,9 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmdline, int show) {
     while (GetMessageW(&msg, NULL, 0u, 0u) > 0) {
         (void)TranslateMessage(&msg);
         (void)DispatchMessageW(&msg);
+    }
+    if (g_pending_self_delete) {
+        ssb_inst_schedule_self_delete(g_self_delete_exe, g_self_delete_dir);
     }
     return g_operation_ok ? 0 : 1;
 }
