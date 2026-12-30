@@ -387,9 +387,10 @@ test "CLI live mode fails without overwriting corrupt JSON or invalid UTF-8 defa
 
 priv layer FakeRecordingHook: HookBackend needs { std.sys.Stdio } {
     fn is_supported() -> bool { true }
-    fn run(move _engine: ScrollEngine, config_path: Option<str>, _log_events: bool) -> i32 {
+    fn run(move engine: ScrollEngine, config_path: Option<str>, _log_events: bool) -> i32 {
         let shown = config_path ?? "<none>"
-        let _ = try { std.sys.Stdio.write_out("HOOK_PATH=$shown\n")? }
+        let paused = engine.is_paused()
+        let _ = try { std.sys.Stdio.write_out("HOOK_PATH=$shown\nHOOK_PAUSED=$paused\n")? }
         SSB_OK
     }
 }
@@ -413,4 +414,230 @@ test "CLI live mode forwards active config path to HookBackend.run" {
         assert code == 0u8
         assert std.sys.Stdio.Capture.stdout_text()?.contains("HOOK_PATH=custom.json\n")
     }
+}
+
+test "format_us_as_ms formats microsecond timestamps with fixed 3-digit fractional ms" {
+    assert format_us_as_ms(0u64) == "0.000"
+    assert format_us_as_ms(5u64) == "0.005"
+    assert format_us_as_ms(42u64) == "0.042"
+    assert format_us_as_ms(999u64) == "0.999"
+    assert format_us_as_ms(1000u64) == "1.000"
+    assert format_us_as_ms(8333u64) == "8.333"
+    assert format_us_as_ms(241657u64) == "241.657"
+}
+
+test "simulate_motion_trace is deterministic and conserves delta across curves and short animations" {
+    let curves: Vec<EasingCurve> = [.CubicOut, .QuintOut, .ExpoOut]
+    for curve in curves {
+        let cfg = Config { curve, ..Config.default() }
+        let r1 = simulate_motion_trace(.Smooth, cfg)
+        let r2 = simulate_motion_trace(.Smooth, cfg)
+        assert r1.swallowed_events == 3u64
+        assert r1.passed_events == 0u64
+        assert r1.expected_units == 360i64
+        assert r1.emitted_units == 360i64
+        assert r1.settle_time_us > 0u64
+        assert !r1.frames.is_empty()
+
+        let prev_us = 0u64
+        for frame in r1.frames {
+            assert frame.time_us > prev_us
+            prev_us = frame.time_us
+        }
+        let last = r1.frames[r1.frames.len() - 1u64]
+        assert last.cumulative == r1.emitted_units
+        assert last.status == TICK_IDLE
+        assert format_motion_trace(r1) == format_motion_trace(r2)
+    }
+
+    // Short animation finishes notch 1 before notch 2 arrives; all 3 notches must still run.
+    let short_cfg = Config {
+        animation_ms: 16u32,
+        step_size: 180,
+        excluded_apps: ["notepad.exe"],
+        ..Config.default()
+    }
+    let short_report = simulate_motion_trace(.Smooth, short_cfg)
+    assert short_report.swallowed_events == 3u64
+    assert short_report.passed_events == 0u64
+    assert short_report.expected_units == 540i64
+    assert short_report.emitted_units == 540i64
+    assert short_report.settle_time_us > 80_000u64
+    let short_last = short_report.frames[short_report.frames.len() - 1u64]
+    assert short_last.cumulative == 540i64
+    assert short_last.status == TICK_IDLE
+}
+
+test "simulate_motion_trace supports Reemit, Observe, and empty bursts" {
+    let reemit = simulate_motion_trace(.Reemit, Config.default())
+    assert reemit.swallowed_events == 3u64
+    assert reemit.passed_events == 0u64
+    assert reemit.expected_units == 360i64
+    assert reemit.emitted_units == 360i64
+    assert reemit.settle_time_us > 0u64
+    let r_last = reemit.frames[reemit.frames.len() - 1u64]
+    assert r_last.cumulative == 360i64
+    assert r_last.status == TICK_IDLE
+
+    let observe = simulate_motion_trace(.Observe, Config.default())
+    assert observe.swallowed_events == 0u64
+    assert observe.passed_events == 3u64
+    assert observe.expected_units == 0i64
+    assert observe.emitted_units == 0i64
+    assert observe.settle_time_us == 0u64
+    let o_last = observe.frames[observe.frames.len() - 1u64]
+    assert o_last.cumulative == 0i64
+    assert o_last.status == TICK_IDLE
+
+    let empty_burst: Vec<ScriptedNotch> = []
+    let empty = simulate_motion_trace_with_burst(.Smooth, Config.default(), empty_burst)
+    assert empty.frames.is_empty()
+    assert empty.swallowed_events == 0u64
+    assert empty.expected_units == 0i64
+    assert empty.emitted_units == 0i64
+    assert empty.settle_time_us == 0u64
+    assert format_motion_trace(empty).contains("conserved=true")
+}
+
+test "CLI --motion-trace runs offline without writing files and emits deterministic metrics" {
+    let first_out = ""
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture, std.sys.MemFs, FakeUnsupportedHook } {
+        seed_host_env()
+        let code = run_cli(["--motion-trace"])?
+        assert code == 0u8
+        first_out = std.sys.Stdio.Capture.stdout_text()?
+        assert first_out.contains("motion-trace: mode=Smooth")
+        assert first_out.contains("frame  time_ms     time_us  input  delta  cumulative  status\n")
+        assert first_out.contains("expected=360")
+        assert first_out.contains("emitted=360")
+        assert first_out.contains("drift=0")
+        assert first_out.contains("conserved=true")
+        assert first_out.contains("settle_ms=")
+        assert_memfs_empty()?
+    }
+
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture, std.sys.MemFs, FakeUnsupportedHook } {
+        seed_host_env()
+        let code = run_cli(["--motion-trace"])?
+        assert code == 0u8
+        assert std.sys.Stdio.Capture.stdout_text()? == first_out
+        assert_memfs_empty()?
+    }
+}
+
+test "CLI --motion-trace respects --config, existing default config, modes, and missing files" {
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture, std.sys.MemFs, FakeUnsupportedHook } {
+        seed_host_env()
+        let .Some(default_path) = default_config_path() else {
+            assert false
+            return
+        }
+        std.sys.write_text("custom.json", "{\"step_size\":240,\"animation_ms\":80,\"tick_hz\":100,\"curve\":\"QuintOut\"}")?
+
+        let code = run_cli(["--config", "custom.json", "--motion-trace"])?
+        assert code == 0u8
+        let out = std.sys.Stdio.Capture.stdout_text()?
+        assert out.contains("curve=QuintOut")
+        assert out.contains("expected=720")
+        assert out.contains("emitted=720")
+        assert out.contains("drift=0")
+        assert out.contains("conserved=true")
+        assert !std.sys.Fs.exists(default_path)?
+    }
+
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture, std.sys.MemFs, FakeUnsupportedHook } {
+        seed_host_env()
+        let .Some(default_path) = default_config_path() else {
+            assert false
+            return
+        }
+        let raw = "{\"step_size\": 200}"
+        write_parent_and_text(default_path, std.path.host_flavor(), raw)?
+
+        let code = run_cli(["--motion-trace"])?
+        assert code == 0u8
+        let out = std.sys.Stdio.Capture.stdout_text()?
+        assert out.contains("expected=600")
+        assert out.contains("emitted=600")
+        assert out.contains("conserved=true")
+        assert std.sys.Fs.read_text(default_path)? == raw
+    }
+
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture, std.sys.MemFs, FakeUnsupportedHook } {
+        seed_host_env()
+        let code = run_cli(["--config", "missing.json", "--motion-trace"])?
+        assert code == 1u8
+        assert std.sys.Stdio.Capture.stderr_text()?.contains("missing.json")
+        assert_memfs_empty()?
+    }
+
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture, std.sys.MemFs, FakeUnsupportedHook } {
+        seed_host_env()
+        let r_code = run_cli(["--mode", "reemit", "--motion-trace"])?
+        assert r_code == 0u8
+        let r_out = std.sys.Stdio.Capture.stdout_text()?
+        assert r_out.contains("motion-trace: mode=Reemit")
+        assert r_out.contains("expected=360")
+        assert r_out.contains("emitted=360")
+        assert r_out.contains("conserved=true")
+    }
+
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture, std.sys.MemFs, FakeUnsupportedHook } {
+        seed_host_env()
+        let o_code = run_cli(["--mode", "observe", "--motion-trace"])?
+        assert o_code == 0u8
+        let o_out = std.sys.Stdio.Capture.stdout_text()?
+        assert o_out.contains("motion-trace: mode=Observe")
+        assert o_out.contains("swallowed=0")
+        assert o_out.contains("passed=3")
+        assert o_out.contains("expected=0")
+        assert o_out.contains("emitted=0")
+        assert o_out.contains("conserved=true")
+    }
+}
+
+test "CLI live mode respects --start-paused and defaults to unpaused" {
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture, std.sys.MemFs, FakeRecordingHook } {
+        seed_host_env()
+        let code = run_cli(["--start-paused"])?
+        assert code == 0u8
+        let out = std.sys.Stdio.Capture.stdout_text()?
+        assert out.contains("(paused; Ctrl+C to stop)")
+        assert out.contains("HOOK_PAUSED=true\n")
+    }
+
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture, std.sys.MemFs, FakeRecordingHook } {
+        seed_host_env()
+        let code = run_cli([])?
+        assert code == 0u8
+        let out = std.sys.Stdio.Capture.stdout_text()?
+        assert out.contains("(Ctrl+C to stop)")
+        assert out.contains("HOOK_PAUSED=false\n")
+    }
+}
+
+test "simulate_motion_trace_with_burst handles unsorted bursts and negative deltas" {
+    let unsorted: Vec<ScriptedNotch> = [
+        ScriptedNotch { time_us: 80_000u64, delta: WHEEL_DELTA },
+        ScriptedNotch { time_us: 0u64, delta: WHEEL_DELTA },
+        ScriptedNotch { time_us: 40_000u64, delta: WHEEL_DELTA },
+    ]
+    let from_unsorted = simulate_motion_trace_with_burst(.Smooth, Config.default(), unsorted)
+    let from_default = simulate_motion_trace(.Smooth, Config.default())
+    assert format_motion_trace(from_unsorted) == format_motion_trace(from_default)
+
+    let neg_burst: Vec<ScriptedNotch> = [
+        ScriptedNotch { time_us: 0u64, delta: -WHEEL_DELTA },
+        ScriptedNotch { time_us: 40_000u64, delta: -WHEEL_DELTA },
+        ScriptedNotch { time_us: 80_000u64, delta: -WHEEL_DELTA },
+    ]
+    let neg_report = simulate_motion_trace_with_burst(.Smooth, Config.default(), neg_burst)
+    assert neg_report.expected_units == -360i64
+    assert neg_report.emitted_units == -360i64
+    let neg_text = format_motion_trace(neg_report)
+    assert neg_text.contains("(-120 at 0.000ms, -120 at 40.000ms, -120 at 80.000ms)")
+    assert neg_text.contains("expected=-360")
+    assert neg_text.contains("emitted=-360")
+    assert neg_text.contains("drift=0")
+    assert neg_text.contains("conserved=true")
 }

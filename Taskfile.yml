@@ -77,12 +77,19 @@ tasks:
       - blood build smoothscroll.main --emit ir --target x86_64-pc-windows-msvc -o {{.WIN_IR_DIR}}
 
   smoke:
-    desc: Smoke-test CLI flags (--version, --help, --dump-config)
+    desc: Smoke-test CLI flags (--version, --help, --dump-config, --motion-trace)
     deps: [build]
     cmds:
       - ./{{.BIN}} --version
       - ./{{.BIN}} --help >/dev/null
       - ./{{.BIN}} --dump-config >/dev/null
+      - ./{{.BIN}} --motion-trace >/dev/null
+
+  motion-trace:
+    desc: Run deterministic offline scroll motion trace simulator
+    deps: [build]
+    cmds:
+      - ./{{.BIN}} --motion-trace {{.CLI_ARGS}}
 
   run:
     desc: Build and run SmoothScrollInBlood (pass args after --)

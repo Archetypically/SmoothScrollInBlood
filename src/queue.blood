@@ -164,6 +164,11 @@ pub fn ScrollQueue.is_active(q: ScrollQueue) -> bool {
     q.vertical.is_active() || q.horizontal.is_active()
 }
 
+pub fn ScrollQueue.clear(mut q: ScrollQueue) {
+    q.vertical.clear()
+    q.horizontal.clear()
+}
+
 pub fn ScrollQueue.enqueue(
     mut q: ScrollQueue,
     axis: ScrollAxis,

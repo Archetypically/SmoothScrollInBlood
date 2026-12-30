@@ -269,3 +269,181 @@ test "reload_config_json applies valid JSON and leaves prior config intact on in
     assert failed
     assert eng.config == saved
 }
+
+test "Smooth mode pause clears mid-animation pulses, passes wheel events, and resumes cleanly" {
+    let eng = ScrollEngine.new(.Smooth, Config.default())
+    assert !eng.is_paused()
+    assert eng.on_wheel(120, false, 0u32, 0u64, 0u64, "notepad.exe") == ACTION_SWALLOW_AND_TICK
+    assert eng.on_wheel(-120, true, 0u32, 0u64, 0u64, "notepad.exe") == ACTION_SWALLOW_AND_TICK
+
+    let mid = eng.on_tick(8_333u64)
+    assert mid.status == TICK_WAIT
+    assert mid.emit_vertical != 0
+    assert mid.emit_horizontal != 0
+    assert eng.queue.is_active()
+
+    let passed_before = eng.passed_events
+    let swallowed_before = eng.swallowed_events
+    eng.set_paused(true)
+    assert eng.is_paused()
+    assert !eng.queue.is_active()
+    assert eng.queue.vertical.pending_target == 0
+    assert eng.queue.horizontal.pending_target == 0
+
+    let paused_tick = eng.on_tick(16_666u64)
+    assert paused_tick.emit_vertical == 0
+    assert paused_tick.emit_horizontal == 0
+    assert paused_tick.status == TICK_IDLE
+
+    assert eng.on_wheel(120, false, 0u32, 0u64, 20_000u64, "notepad.exe") == ACTION_PASS
+    assert eng.on_wheel(-120, true, 0u32, 0u64, 20_000u64, "notepad.exe") == ACTION_PASS
+    assert eng.passed_events == passed_before + 2u64
+    assert eng.swallowed_events == swallowed_before
+    assert !eng.queue.is_active()
+
+    eng.set_paused(false)
+    assert !eng.is_paused()
+    let after_resume_tick = eng.on_tick(25_000u64)
+    assert after_resume_tick.emit_vertical == 0
+    assert after_resume_tick.emit_horizontal == 0
+    assert after_resume_tick.status == TICK_IDLE
+
+    assert eng.on_wheel(120, false, 0u32, 0u64, 30_000u64, "notepad.exe") == ACTION_SWALLOW_AND_TICK
+    assert eng.on_wheel(-120, true, 0u32, 0u64, 30_000u64, "notepad.exe") == ACTION_SWALLOW_AND_TICK
+    let fresh_v = 0i64
+    let fresh_h = 0i64
+    let now = 30_000u64
+    for _ in 0..40u64 {
+        now += 8_333u64
+        let out = eng.on_tick(now)
+        fresh_v += out.emit_vertical.to_i64()
+        fresh_h += out.emit_horizontal.to_i64()
+        if out.status == TICK_IDLE {
+            break
+        }
+    }
+    assert fresh_v == 120
+    assert fresh_h == -120
+}
+
+test "Reemit mode pause clears pending queues, passes wheel events, and resumes cleanly" {
+    let eng = ScrollEngine.new(.Reemit, Config.default())
+    assert eng.on_wheel(120, false, 0u32, 0u64, 0u64, "notepad.exe") == ACTION_SWALLOW_AND_TICK
+    assert eng.on_wheel(240, false, 0u32, 0u64, 100u64, "notepad.exe") == ACTION_SWALLOW_AND_TICK
+    assert eng.on_wheel(-120, true, 0u32, 0u64, 200u64, "notepad.exe") == ACTION_SWALLOW_AND_TICK
+    assert eng.on_wheel(-240, true, 0u32, 0u64, 300u64, "notepad.exe") == ACTION_SWALLOW_AND_TICK
+
+    let t1 = eng.on_tick(400u64)
+    assert t1.emit_vertical == 120
+    assert t1.emit_horizontal == -120
+    assert t1.status == TICK_NOW
+
+    eng.set_paused(true)
+    assert eng.is_paused()
+    assert eng.pending_v.is_empty()
+    assert eng.pending_h.is_empty()
+
+    let t2 = eng.on_tick(500u64)
+    assert t2.emit_vertical == 0
+    assert t2.emit_horizontal == 0
+    assert t2.status == TICK_IDLE
+    assert eng.on_wheel(360, false, 0u32, 0u64, 600u64, "notepad.exe") == ACTION_PASS
+
+    eng.set_paused(false)
+    let t3 = eng.on_tick(700u64)
+    assert t3.emit_vertical == 0
+    assert t3.emit_horizontal == 0
+    assert t3.status == TICK_IDLE
+
+    assert eng.on_wheel(120, false, 0u32, 0u64, 800u64, "notepad.exe") == ACTION_SWALLOW_AND_TICK
+    let t4 = eng.on_tick(900u64)
+    assert t4.emit_vertical == 120
+    assert t4.emit_horizontal == 0
+    assert t4.status == TICK_IDLE
+}
+
+test "pause/resume is idempotent, preserves unpaused pulses, and survives reload_config" {
+    let eng = ScrollEngine.new(.Smooth, Config.default())
+    assert eng.on_wheel(120, false, 0u32, 0u64, 0u64, "notepad.exe") == ACTION_SWALLOW_AND_TICK
+    // Calling set_paused(false) while already unpaused must not disturb active pulses.
+    eng.set_paused(false)
+    assert !eng.is_paused()
+    assert eng.queue.is_active()
+    let total = 0i64
+    let now = 0u64
+    for _ in 0..40u64 {
+        now += 8_333u64
+        let out = eng.on_tick(now)
+        total += out.emit_vertical.to_i64()
+        if out.status == TICK_IDLE {
+            break
+        }
+    }
+    assert total == 120
+
+    // Repeated set_paused(true) stays paused and reload_config does not unpause.
+    eng.set_paused(true)
+    eng.set_paused(true)
+    assert eng.is_paused()
+    eng.reload_config(Config { step_size: 240, ..Config.default() })
+    assert eng.is_paused()
+    assert eng.config.step_size == 240
+    assert eng.on_wheel(120, false, 0u32, 0u64, 500_000u64, "notepad.exe") == ACTION_PASS
+
+    // Resuming applies the reloaded config immediately.
+    eng.set_paused(false)
+    assert !eng.is_paused()
+    assert eng.on_wheel(120, false, 0u32, 0u64, 510_000u64, "notepad.exe") == ACTION_SWALLOW_AND_TICK
+    let reloaded_total = 0i64
+    let rnow = 510_000u64
+    for _ in 0..40u64 {
+        rnow += 8_333u64
+        let out = eng.on_tick(rnow)
+        reloaded_total += out.emit_vertical.to_i64()
+        if out.status == TICK_IDLE {
+            break
+        }
+    }
+    assert reloaded_total == 240
+
+    // Observe mode tracks paused state cleanly and always passes.
+    let obs = ScrollEngine.new(.Observe, Config.default())
+    assert !obs.is_paused()
+    obs.set_paused(true)
+    assert obs.is_paused()
+    assert obs.on_wheel(120, false, 0u32, 0u64, 0u64, "notepad.exe") == ACTION_PASS
+    obs.set_paused(false)
+    assert !obs.is_paused()
+    assert obs.on_wheel(120, false, 0u32, 0u64, 1_000u64, "notepad.exe") == ACTION_PASS
+}
+
+@budget(max_heap_allocs: 0)
+priv fn pause_resume_cycle_zero_alloc(mut eng: ScrollEngine, proc_path: str) -> (i32, i32, i32, i64) {
+    let a_first = eng.on_wheel(120, false, 0u32, 0u64, 0u64, proc_path)
+    let _mid = eng.on_tick(8_333u64)
+    eng.set_paused(true)
+    let a_paused = eng.on_wheel(120, false, 0u32, 0u64, 10_000u64, proc_path)
+    let paused_out = eng.on_tick(16_666u64)
+    eng.set_paused(false)
+    let a_resumed = eng.on_wheel(120, false, 0u32, 0u64, 20_000u64, proc_path)
+    let v_sum = 0i64
+    let now = 20_000u64
+    for _ in 0..40u64 {
+        now += 8_333u64
+        let out = eng.on_tick(now)
+        v_sum += out.emit_vertical.to_i64()
+        if out.status == TICK_IDLE {
+            break
+        }
+    }
+    (a_first, a_paused, paused_out.status + a_resumed, v_sum)
+}
+
+test "pause/resume cycle allocates zero heap memory in steady state" {
+    let eng = ScrollEngine.new(.Smooth, Config.default())
+    let res = pause_resume_cycle_zero_alloc(mut eng, "notepad.exe")
+    assert res.0 == ACTION_SWALLOW_AND_TICK
+    assert res.1 == ACTION_PASS
+    assert res.2 == TICK_IDLE + ACTION_SWALLOW_AND_TICK
+    assert res.3 == 120
+}

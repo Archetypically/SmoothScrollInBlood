@@ -19,6 +19,12 @@ pub struct CliArgs {
     @cli.Command(help: "Print effective configuration as JSON and exit")
     pub dump_config: bool = false
 
+    @cli.Command(help: "Run deterministic offline scroll motion trace and exit")
+    pub motion_trace: bool = false
+
+    @cli.Command(help: "Start in paused state (pass all wheel events through until resumed)")
+    pub start_paused: bool = false
+
     @cli.Command(short: "V", help: "Print version and exit")
     pub version: bool = false
 }
@@ -139,6 +145,253 @@ priv fn display_config_path(explicit: Option<str>) -> str needs { std.sys.Env } 
     }
 }
 
+/// One scripted vertical notch input for the offline motion-trace simulator.
+@derive(Copy, Eq, Show)
+pub struct ScriptedNotch {
+    pub time_us: u64
+    pub delta: i32
+}
+
+/// One simulated timer tick frame recorded by `--motion-trace`.
+@derive(Copy, Eq, Show)
+pub struct MotionTraceFrame {
+    pub frame: u64
+    pub time_us: u64
+    pub input_delta: i32
+    pub delta: i32
+    pub cumulative: i64
+    pub status: i32
+}
+
+/// Summary and per-frame output of a deterministic offline scroll simulation.
+@derive(Eq, Show)
+pub struct MotionTraceReport {
+    pub mode: SpikeMode
+    pub config: Config
+    pub tick_interval_us: u64
+    pub burst: Vec<ScriptedNotch>
+    pub frames: Vec<MotionTraceFrame>
+    pub swallowed_events: u64
+    pub passed_events: u64
+    pub expected_units: i64
+    pub emitted_units: i64
+    pub settle_time_us: u64
+}
+
+/// Default scripted 3-notch vertical burst spaced 40ms apart.
+pub fn default_motion_trace_burst() -> Vec<ScriptedNotch> {
+    [
+        ScriptedNotch { time_us: 0u64, delta: WHEEL_DELTA },
+        ScriptedNotch { time_us: 40_000u64, delta: WHEEL_DELTA },
+        ScriptedNotch { time_us: 80_000u64, delta: WHEEL_DELTA },
+    ]
+}
+
+/// Formats microseconds as fixed-point milliseconds with 3 fractional digits using integer math.
+pub fn format_us_as_ms(us: u64) -> str {
+    let whole = us / 1000u64
+    let frac = us % 1000u64
+    let frac_str = if frac < 10u64 {
+        "00$frac"
+    } else if frac < 100u64 {
+        "0$frac"
+    } else {
+        "$frac"
+    }
+    "$whole.$frac_str"
+}
+
+priv fn mode_name(mode: SpikeMode) -> str {
+    match mode {
+        .Observe => "Observe",
+        .Reemit => "Reemit",
+        .Smooth => "Smooth",
+    }
+}
+
+priv fn curve_name(curve: EasingCurve) -> str {
+    match curve {
+        .CubicOut => "CubicOut",
+        .QuintOut => "QuintOut",
+        .ExpoOut => "ExpoOut",
+    }
+}
+
+priv fn tick_status_name(status: i32) -> str {
+    if status == TICK_WAIT {
+        "wait"
+    } else if status == TICK_NOW {
+        "now"
+    } else {
+        "idle"
+    }
+}
+
+priv fn format_signed_i32(v: i32) -> str {
+    if v > 0 {
+        "+$v"
+    } else {
+        "$v"
+    }
+}
+
+priv fn push_right_aligned(mut out: str, text: str, width: u64) {
+    let len = text.len()
+    if len < width {
+        for _ in 0..(width - len) {
+            out.push(" ")
+        }
+    }
+    out.push(text)
+}
+
+/// Runs a deterministic offline scroll simulation for an explicit burst of vertical notches
+/// (sorted stably by `time_us` before dispatching).
+pub fn simulate_motion_trace_with_burst(
+    mode: SpikeMode,
+    config: Config,
+    burst: [ScriptedNotch],
+) -> MotionTraceReport {
+    let cfg = Config.sanitized(config)
+    let tick_us = cfg.tick_interval_us().to_u64()
+    let burst_vec: Vec<ScriptedNotch> = []
+    for ev in burst {
+        burst_vec.push(ev)
+    }
+
+    let frames: Vec<MotionTraceFrame> = []
+    if burst_vec.is_empty() {
+        return MotionTraceReport {
+            mode,
+            config: cfg,
+            tick_interval_us: tick_us,
+            burst: burst_vec,
+            frames,
+            swallowed_events: 0u64,
+            passed_events: 0u64,
+            expected_units: 0i64,
+            emitted_units: 0i64,
+            settle_time_us: 0u64,
+        }
+    }
+
+    burst_vec.sort_by_key { ev => ev.time_us }
+
+    let eng = ScrollEngine.new(mode, cfg)
+    let last_event_us = burst_vec[burst_vec.len() - 1u64].time_us
+    let max_frames = ((last_event_us + cfg.animation_us() + tick_us * 4u64) / tick_us) + 16u64
+    let next_event = 0u64
+    let expected_units = 0i64
+    let cumulative = 0i64
+    let had_swallowed = false
+    let settle_time_us = 0u64
+
+    for frame_idx in 1u64..=max_frames {
+        let now_us = frame_idx * tick_us
+        let input_delta = 0i32
+        while next_event < burst_vec.len() && burst_vec[next_event].time_us <= now_us {
+            let ev = burst_vec[next_event]
+            // Empty process name ensures synthetic trace notches are never skipped by excluded_apps.
+            let action = eng.on_wheel(ev.delta, false, 0u32, 0u64, ev.time_us, "")
+            input_delta += ev.delta
+            if action == ACTION_SWALLOW || action == ACTION_SWALLOW_AND_TICK {
+                had_swallowed = true
+                let add_expected = match mode {
+                    .Smooth => scaled_delta(ev.delta, cfg.step_size),
+                    .Reemit => ev.delta.to_i64(),
+                    .Observe => 0i64,
+                }
+                expected_units += add_expected
+            }
+            next_event += 1u64
+        }
+
+        let frame_delta = 0i64
+        let status = TICK_IDLE
+        let guard = 0u64
+        while guard < 64u64 {
+            let out = eng.on_tick(now_us)
+            frame_delta += out.emit_vertical.to_i64()
+            status = out.status
+            guard += 1u64
+            if status != TICK_NOW {
+                break
+            }
+        }
+
+        cumulative += frame_delta
+        frames.push(MotionTraceFrame {
+            frame: frame_idx,
+            time_us: now_us,
+            input_delta,
+            delta: frame_delta.to_i32(),
+            cumulative,
+            status,
+        })
+
+        if next_event >= burst_vec.len() && status == TICK_IDLE {
+            settle_time_us = if had_swallowed { now_us } else { 0u64 }
+            break
+        }
+    }
+
+    MotionTraceReport {
+        mode,
+        config: cfg,
+        tick_interval_us: tick_us,
+        burst: burst_vec,
+        frames,
+        swallowed_events: eng.swallowed_events,
+        passed_events: eng.passed_events,
+        expected_units,
+        emitted_units: eng.emitted_v_sum,
+        settle_time_us,
+    }
+}
+
+/// Runs a deterministic offline scroll simulation using `default_motion_trace_burst()`.
+pub fn simulate_motion_trace(mode: SpikeMode, config: Config) -> MotionTraceReport {
+    simulate_motion_trace_with_burst(mode, config, default_motion_trace_burst())
+}
+
+/// Formats a `MotionTraceReport` into deterministic ASCII table output with conservation summary.
+pub fn format_motion_trace(report: MotionTraceReport) -> str {
+    let out = ""
+    out.push("motion-trace: mode=${mode_name(report.mode)} curve=${curve_name(report.config.curve)} step_size=${report.config.step_size} animation_ms=${report.config.animation_ms} tick_hz=${report.config.tick_hz} tick_us=${report.tick_interval_us}\n")
+    out.push("script: ${report.burst.len()} notches (")
+    for i in 0..report.burst.len() {
+        if i > 0u64 {
+            out.push(", ")
+        }
+        let notch = report.burst[i]
+        out.push("${format_signed_i32(notch.delta)} at ${format_us_as_ms(notch.time_us)}ms")
+    }
+    out.push(")\n")
+    out.push("frame  time_ms     time_us  input  delta  cumulative  status\n")
+
+    for frame in report.frames {
+        push_right_aligned(mut out, "${frame.frame}", 5u64)
+        out.push("  ")
+        push_right_aligned(mut out, format_us_as_ms(frame.time_us), 7u64)
+        out.push("  ")
+        push_right_aligned(mut out, "${frame.time_us}", 10u64)
+        out.push("  ")
+        push_right_aligned(mut out, format_signed_i32(frame.input_delta), 5u64)
+        out.push("  ")
+        push_right_aligned(mut out, format_signed_i32(frame.delta), 5u64)
+        out.push("  ")
+        push_right_aligned(mut out, "${frame.cumulative}", 10u64)
+        out.push("  ")
+        out.push(tick_status_name(frame.status))
+        out.push("\n")
+    }
+
+    let drift = report.emitted_units - report.expected_units
+    let conserved = drift == 0i64
+    out.push("summary: frames=${report.frames.len()} notches=${report.burst.len()} swallowed=${report.swallowed_events} passed=${report.passed_events} expected=${report.expected_units} emitted=${report.emitted_units} drift=$drift conserved=$conserved settle_ms=${format_us_as_ms(report.settle_time_us)} settle_us=${report.settle_time_us}\n")
+    out
+}
+
 /// Executes the CLI command with injectable `Env`, `Stdio`, `Fs`, and `HookBackend` services.
 pub fn run_cli(raw_args: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, HookBackend } fails { std.sys.IoError } {
     let args = try {
@@ -157,13 +410,14 @@ pub fn run_cli(raw_args: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Stdio, std
         return 2u8
     }
 
-    if !args.dump_config && !HookBackend.is_supported() {
+    let offline_mode = args.dump_config || args.motion_trace
+    if !offline_mode && !HookBackend.is_supported() {
         std.sys.Stdio.write_err_bytes("smoothscroll: live WH_MOUSE_LL wheel hook is Windows-only.\n")?
-        std.sys.Stdio.write_err_bytes("Run 'task test' for cross-platform callback/easing tests or 'task spike:1|2|3' on Windows.\n")?
+        std.sys.Stdio.write_err_bytes("Run 'task test' for cross-platform callback/easing tests, 'task motion-trace' for offline simulation, or 'task spike:1|2|3' on Windows.\n")?
         return 2u8
     }
 
-    let init_default = !args.dump_config
+    let init_default = !offline_mode
     let loaded = try {
         load_or_init_config(args.config, init_default)?
     } catch {
@@ -192,15 +446,29 @@ pub fn run_cli(raw_args: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Stdio, std
         return 0u8
     }
 
+    if args.motion_trace {
+        let report = simulate_motion_trace(mode, loaded.config)
+        std.sys.Stdio.write_out(format_motion_trace(report))?
+        return 0u8
+    }
+
     if loaded.initialized {
         if loaded.path is .Some(cfg_path) {
             std.sys.Stdio.write_out("smoothscroll: created default config at $cfg_path\n")?
         }
     }
 
+    let engine = ScrollEngine.new(mode, loaded.config)
+    if args.start_paused {
+        engine.set_paused(true)
+    }
     let log_events = mode is .Observe | .Reemit
-    std.sys.Stdio.write_out("smoothscroll: starting mode=${args.mode} (Ctrl+C to stop)\n")?
-    let rc = HookBackend.run(move ScrollEngine.new(mode, loaded.config), loaded.path, log_events)
+    if engine.is_paused() {
+        std.sys.Stdio.write_out("smoothscroll: starting mode=${args.mode} (paused; Ctrl+C to stop)\n")?
+    } else {
+        std.sys.Stdio.write_out("smoothscroll: starting mode=${args.mode} (Ctrl+C to stop)\n")?
+    }
+    let rc = HookBackend.run(move engine, loaded.path, log_events)
     if rc == SSB_OK {
         0u8
     } else {

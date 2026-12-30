@@ -36,6 +36,7 @@ pub struct ScrollEngine {
     pub queue: ScrollQueue
     pub pending_v: std.VecDeque<i32>
     pub pending_h: std.VecDeque<i32>
+    pub paused: bool
     pub seen_events: u64
     pub passed_events: u64
     pub swallowed_events: u64
@@ -65,11 +66,27 @@ pub fn ScrollEngine.new(mode: SpikeMode, config: Config) -> ScrollEngine {
         queue,
         pending_v,
         pending_h,
+        paused: false,
         seen_events: 0u64,
         passed_events: 0u64,
         swallowed_events: 0u64,
         emitted_v_sum: 0,
         emitted_h_sum: 0,
+    }
+}
+
+/// Returns true when the engine is currently paused and passing all wheel events through.
+pub fn ScrollEngine.is_paused(e: ScrollEngine) -> bool {
+    e.paused
+}
+
+/// Sets runtime pause state. Pausing immediately clears active animation pulses and pending re-emits.
+pub fn ScrollEngine.set_paused(mut e: ScrollEngine, paused: bool) {
+    e.paused = paused
+    if paused {
+        e.queue.clear()
+        e.pending_v.clear()
+        e.pending_h.clear()
     }
 }
 
@@ -101,6 +118,10 @@ pub fn ScrollEngine.on_wheel(
     proc_name: [u8],
 ) -> i32 {
     e.seen_events += 1u64
+    if e.is_paused() {
+        e.passed_events += 1u64
+        return ACTION_PASS
+    }
     let decision = classify_wheel(delta, flags, extra_info, horizontal, proc_name, e.config)
 
     match e.mode {
@@ -149,6 +170,9 @@ pub fn ScrollEngine.on_wheel(
 
 /// Advances the engine to `now_us` and produces the next vertical/horizontal delta pair.
 pub fn ScrollEngine.on_tick(mut e: ScrollEngine, now_us: u64) -> TickOutput {
+    if e.is_paused() {
+        return TickOutput { emit_vertical: 0, emit_horizontal: 0, status: TICK_IDLE }
+    }
     match e.mode {
         .Observe => TickOutput { emit_vertical: 0, emit_horizontal: 0, status: TICK_IDLE },
         .Reemit => {
