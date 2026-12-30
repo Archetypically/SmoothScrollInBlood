@@ -1,3 +1,5 @@
+<img src="assets/icon/png/icon-128.png" width="128" height="128" alt="SmoothScrollInBlood icon" align="right">
+
 # SmoothScrollInBlood
 
 Smooth mouse-wheel scrolling for Windows, written in [Blood](https://github.com/anomalyco/blood).

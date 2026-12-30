@@ -140,6 +140,14 @@ tasks:
     cmds:
       - task: emit-win-ir
 
+  icons:
+    desc: Regenerate PNG/ICO/ICNS icons from assets/icon/*.svg (needs rsvg-convert + Pillow)
+    sources:
+      - assets/icon/*.svg
+      - scripts/build-icons.py
+    cmds:
+      - python3 scripts/build-icons.py
+
   clean:
     desc: Remove build artifacts
     cmds:
