@@ -1,0 +1,130 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>SmoothScrollInBlood</title>
+  <defs>
+    <path id="tile" d="M924.0 512.0L923.9 624.8L923.5 660.9L922.9 687.0L922.0 708.2L920.8 726.3L919.4 742.2L917.7 756.5L915.8 769.6L913.6 781.5L911.2 792.6L908.4 802.8L905.4 812.4L902.1 821.4L898.5 829.8L894.7 837.7L890.5 845.1L886.0 852.1L881.2 858.7L876.1 864.9L870.7 870.7L864.9 876.1L858.7 881.2L852.1 886.0L845.1 890.5L837.7 894.7L829.8 898.5L821.4 902.1L812.4 905.4L802.8 908.4L792.6 911.2L781.5 913.6L769.6 915.8L756.5 917.7L742.2 919.4L726.3 920.8L708.2 922.0L687.0 922.9L660.9 923.5L624.8 923.9L512.0 924.0L399.2 923.9L363.1 923.5L337.0 922.9L315.8 922.0L297.7 920.8L281.8 919.4L267.5 917.7L254.4 915.8L242.5 913.6L231.4 911.2L221.2 908.4L211.6 905.4L202.6 902.1L194.2 898.5L186.3 894.7L178.9 890.5L171.9 886.0L165.3 881.2L159.1 876.1L153.3 870.7L147.9 864.9L142.8 858.7L138.0 852.1L133.5 845.1L129.3 837.7L125.5 829.8L121.9 821.4L118.6 812.4L115.6 802.8L112.8 792.6L110.4 781.5L108.2 769.6L106.3 756.5L104.6 742.2L103.2 726.3L102.0 708.2L101.1 687.0L100.5 660.9L100.1 624.8L100.0 512.0L100.1 399.2L100.5 363.1L101.1 337.0L102.0 315.8L103.2 297.7L104.6 281.8L106.3 267.5L108.2 254.4L110.4 242.5L112.8 231.4L115.6 221.2L118.6 211.6L121.9 202.6L125.5 194.2L129.3 186.3L133.5 178.9L138.0 171.9L142.8 165.3L147.9 159.1L153.3 153.3L159.1 147.9L165.3 142.8L171.9 138.0L178.9 133.5L186.3 129.3L194.2 125.5L202.6 121.9L211.6 118.6L221.2 115.6L231.4 112.8L242.5 110.4L254.4 108.2L267.5 106.3L281.8 104.6L297.7 103.2L315.8 102.0L337.0 101.1L363.1 100.5L399.2 100.1L512.0 100.0L624.8 100.1L660.9 100.5L687.0 101.1L708.2 102.0L726.3 103.2L742.2 104.6L756.5 106.3L769.6 108.2L781.5 110.4L792.6 112.8L802.8 115.6L812.4 118.6L821.4 121.9L829.8 125.5L837.7 129.3L845.1 133.5L852.1 138.0L858.7 142.8L864.9 147.9L870.7 153.3L876.1 159.1L881.2 165.3L886.0 171.9L890.5 178.9L894.7 186.3L898.5 194.2L902.1 202.6L905.4 211.6L908.4 221.2L911.2 231.4L913.6 242.5L915.8 254.4L917.7 267.5L919.4 281.8L920.8 297.7L922.0 315.8L922.9 337.0L923.5 363.1L923.9 399.2Z"/>
+    <clipPath id="tileClip"><use href="#tile"/></clipPath>
+
+    <!-- Tile: warm stone porcelain, lit from above -->
+    <linearGradient id="tileFill" x1="0" y1="100" x2="0" y2="924" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#EDE6DC"/>
+      <stop offset="1" stop-color="#D3C8BA"/>
+    </linearGradient>
+    <radialGradient id="tileGlow" cx="512" cy="180" r="620" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="tileEdge" x1="0" y1="100" x2="0" y2="924" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.9"/>
+      <stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0"/>
+      <stop offset="1" stop-color="#8C7F70" stop-opacity="0.25"/>
+    </linearGradient>
+
+    <!-- Mouse body: bright warm-white ceramic -->
+    <linearGradient id="mouseFill" x1="0" y1="252" x2="0" y2="772" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFEFB"/>
+      <stop offset="0.6" stop-color="#F8F4EE"/>
+      <stop offset="1" stop-color="#ECE5DB"/>
+    </linearGradient>
+    <linearGradient id="mouseSide" x1="362" y1="0" x2="662" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#B9AC9C" stop-opacity="0.22"/>
+      <stop offset="0.18" stop-color="#B9AC9C" stop-opacity="0"/>
+      <stop offset="0.82" stop-color="#B9AC9C" stop-opacity="0"/>
+      <stop offset="1" stop-color="#B9AC9C" stop-opacity="0.28"/>
+    </linearGradient>
+    <linearGradient id="mouseRim" x1="0" y1="252" x2="0" y2="772" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#C9BDAE"/>
+    </linearGradient>
+
+    <!-- Recessed channel for the drop -->
+    <linearGradient id="channelFill" x1="0" y1="296" x2="0" y2="428" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#D9CFC2"/>
+      <stop offset="0.35" stop-color="#E9E2D8"/>
+      <stop offset="1" stop-color="#F6F2EC"/>
+    </linearGradient>
+
+    <!-- Blood drop: deep oxblood glass -->
+    <radialGradient id="dropFill" cx="501" cy="366" r="50" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#B42238"/>
+      <stop offset="0.55" stop-color="#7A0E1A"/>
+      <stop offset="1" stop-color="#46040D"/>
+    </radialGradient>
+    <radialGradient id="dropBounce" cx="524" cy="394" r="18" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#E0485C" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#E0485C" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Motion trails -->
+    <linearGradient id="trailL" x1="0" y1="452" x2="0" y2="580" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#7A0E1A" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#7A0E1A" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="trailR" x1="0" y1="438" x2="0" y2="608" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#7A0E1A" stop-opacity="0.6"/>
+      <stop offset="1" stop-color="#7A0E1A" stop-opacity="0"/>
+    </linearGradient>
+
+    <filter id="tileShadow" x="-20%" y="-20%" width="140%" height="150%">
+      <feGaussianBlur stdDeviation="14"/>
+    </filter>
+    <filter id="soft28" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="28"/>
+    </filter>
+    <filter id="soft8" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="8"/>
+    </filter>
+    <filter id="soft3" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="3"/>
+    </filter>
+    <filter id="soft1" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="1.2"/>
+    </filter>
+  </defs>
+
+  <!-- macOS-style icon drop shadow -->
+  <use href="#tile" transform="translate(0 12)" fill="#000000" opacity="0.28" filter="url(#tileShadow)"/>
+
+  <!-- Tile -->
+  <use href="#tile" fill="url(#tileFill)"/>
+  <g clip-path="url(#tileClip)">
+    <rect x="100" y="100" width="824" height="824" fill="url(#tileGlow)"/>
+
+    <!-- Bezel ring the mouse sits in -->
+    <rect x="344" y="236" width="336" height="552" rx="168" fill="#C9BDAE" opacity="0.35" filter="url(#soft3)"/>
+    <rect x="346" y="240" width="332" height="546" rx="166" fill="none" stroke="#FFFFFF" stroke-opacity="0.65" stroke-width="2"/>
+
+    <!-- Ambient occlusion + contact shadow under the mouse -->
+    <rect x="370" y="290" width="284" height="500" rx="142" fill="#5A4A3C" opacity="0.30" filter="url(#soft28)"/>
+    <rect x="366" y="262" width="292" height="516" rx="146" fill="#5A4A3C" opacity="0.30" filter="url(#soft8)"/>
+  </g>
+  <use href="#tile" fill="none" stroke="url(#tileEdge)" stroke-width="3"/>
+
+  <!-- Mouse body -->
+  <rect x="362" y="252" width="300" height="520" rx="150" fill="url(#mouseFill)"/>
+  <rect x="362" y="252" width="300" height="520" rx="150" fill="url(#mouseSide)"/>
+  <rect x="363.5" y="253.5" width="297" height="517" rx="148.5" fill="none" stroke="url(#mouseRim)" stroke-width="3"/>
+
+  <!-- Button seam -->
+  <line x1="512" y1="254" x2="512" y2="297" stroke="#BDB0A0" stroke-width="2.5" stroke-linecap="round"/>
+  <line x1="514.5" y1="256" x2="514.5" y2="297" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round" opacity="0.9"/>
+
+  <!-- Recessed channel -->
+  <rect x="474" y="296" width="76" height="132" rx="38" fill="url(#channelFill)"/>
+  <rect x="474.75" y="296.75" width="74.5" height="130.5" rx="37.25" fill="none" stroke="#B7AA99" stroke-opacity="0.55" stroke-width="1.5"/>
+  <path d="M476 390 A36 36 0 0 0 548 390" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-opacity="0.8"/>
+
+  <!-- Drop shadow inside channel -->
+  <path d="M512 318 C522 335 538 352 538 378 A26 26 0 0 1 486 378 C486 352 502 335 512 318 Z" transform="translate(0 4)" fill="#3A0208" opacity="0.35" filter="url(#soft3)"/>
+
+  <!-- Blood drop -->
+  <path d="M512 318 C522 335 538 352 538 378 A26 26 0 0 1 486 378 C486 352 502 335 512 318 Z" fill="url(#dropFill)"/>
+  <path d="M512 318 C522 335 538 352 538 378 A26 26 0 0 1 486 378 C486 352 502 335 512 318 Z" fill="url(#dropBounce)"/>
+  <path d="M512 318 C522 335 538 352 538 378 A26 26 0 0 1 486 378 C486 352 502 335 512 318 Z" fill="none" stroke="#2E0207" stroke-opacity="0.35" stroke-width="1.2"/>
+  <!-- Specular highlights -->
+  <ellipse cx="499" cy="371" rx="4.5" ry="9" transform="rotate(22 499 371)" fill="#FFFFFF" opacity="0.92" filter="url(#soft1)"/>
+  <circle cx="503.5" cy="356" r="2" fill="#FFFFFF" opacity="0.75"/>
+
+  <!-- Smooth-scroll motion trails -->
+  <line x1="497" y1="452" x2="497" y2="580" stroke="url(#trailL)" stroke-width="4" stroke-linecap="round"/>
+  <line x1="527" y1="438" x2="527" y2="608" stroke="url(#trailR)" stroke-width="4" stroke-linecap="round"/>
+</svg>
