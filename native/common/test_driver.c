@@ -99,3 +99,14 @@ int32_t ssb_test_trigger_reload(
     *err_len_ptr = 0u;
     return on_reload(json_ptr, json_len, err_buf, err_cap, err_len_ptr, ctx);
 }
+
+int32_t ssb_test_trigger_command(
+    int32_t cmd,
+    ssb_command_cb_t on_command,
+    ssb_hook_context_t *ctx
+) {
+    if (!on_command || !ctx) {
+        return -1;
+    }
+    return on_command(cmd, ctx);
+}

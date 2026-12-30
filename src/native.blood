@@ -14,8 +14,8 @@ pub struct RawWheelEvent {
     pub time_us: u64
 }
 
-/// Matches `ssb_hook_context_t` in `native/include/ssb_hook.h` (24 bytes, no padding).
-/// Passed strictly call-scoped into `ssb_hook_run` / `ssb_test_run_scripted` / `ssb_test_trigger_reload`.
+/// Matches `ssb_hook_context_t` in `native/include/ssb_hook.h` (32 bytes, no padding).
+/// Passed strictly call-scoped into `ssb_hook_run` / `ssb_test_run_scripted` / `ssb_test_trigger_reload` / `ssb_test_trigger_command`.
 @repr(C) @derive(Copy, Eq, Show)
 pub struct HookContext {
     pub state_handle: u64
@@ -23,6 +23,8 @@ pub struct HookContext {
     pub emit_horizontal: i32
     pub log_events: u32
     pub tick_interval_us: u32
+    pub paused: u32
+    pub enable_tray: u32
 }
 
 /// Return codes matching `SSB_OK` / `SSB_ERR_*` in `native/include/ssb_hook.h`.
@@ -40,6 +42,18 @@ pub const SSB_RELOAD_ERR_UTF8: i32 = 1
 pub const SSB_RELOAD_ERR_JSON: i32 = 2
 pub const SSB_RELOAD_ERR_STATE: i32 = 3
 
+/// Runtime control commands matching `SSB_CMD_*` in `native/include/ssb_hook.h`.
+pub const SSB_CMD_TOGGLE_PAUSE: i32 = 1
+pub const SSB_CMD_SET_PAUSED: i32 = 2
+pub const SSB_CMD_SET_RESUMED: i32 = 3
+
+/// Return codes matching `SSB_TRAY_*` in `native/include/ssb_tray.h`.
+pub const SSB_TRAY_OK: i32 = 0
+pub const SSB_TRAY_ERR_UNSUPPORTED: i32 = 1
+pub const SSB_TRAY_ERR_INIT: i32 = 2
+pub const SSB_TRAY_ERR_PARAM: i32 = 3
+pub const SSB_TRAY_ERR_SYSTEM: i32 = 4
+
 /// Native hook service backed by `native/win/hook_win.c` on Windows and `hook_stub.c` elsewhere.
 pub extern service NativeHook {
     fn is_supported() -> u32 = "ssb_is_supported"
@@ -48,6 +62,7 @@ pub extern service NativeHook {
         on_wheel: fn(RawWheelEvent, [u8], mut HookContext) -> i32,
         on_tick: fn(u64, mut HookContext) -> i32,
         on_reload: fn([u8], mut [u8], mut u32, mut HookContext) -> i32,
+        on_command: fn(i32, mut HookContext) -> i32,
         config_path: [u8],
         mut ctx: HookContext,
         tick_interval_us: u32,
@@ -72,6 +87,21 @@ pub extern service NativeHook {
         mut err_buf: [u8],
         mut out_err_len: u32,
     ) -> i32 = "ssb_test_trigger_reload"
+    fn trigger_command(
+        cmd: i32,
+        on_command: fn(i32, mut HookContext) -> i32,
+        mut ctx: HookContext,
+    ) -> i32 = "ssb_test_trigger_command"
+}
+
+/// Native system tray service backed by `native/win/tray_win.c` on Windows and `tray_stub.c` elsewhere.
+pub extern service NativeTray {
+    fn is_supported() -> u32 = "ssb_tray_is_supported"
+    fn set_paused(paused: u32) = "ssb_tray_set_paused"
+    fn stop() = "ssb_tray_stop"
+    fn autostart_enabled() -> u32 = "ssb_tray_autostart_enabled"
+    fn set_autostart(enabled: u32) -> i32 = "ssb_tray_set_autostart"
+    fn open_config(config_path: [u8]) -> i32 = "ssb_tray_open_config"
 }
 
 priv fn write_err_msg(mut err_buf: [u8], mut out_err_len: u32, msg: str) {
@@ -156,16 +186,44 @@ pub fn reload_callback(
     }
 }
 
+/// Pure C->Blood runtime command callback. Updates pause state and returns `1` (paused), `0` (active), or `-1` (invalid handle).
+pub fn command_callback(cmd: i32, mut ctx: HookContext) -> i32 {
+    let result = std.hot.try_with_box_mut<ScrollEngine, i32>(ctx.state_handle) { mut eng =>
+        if cmd == SSB_CMD_TOGGLE_PAUSE {
+            let next = !eng.is_paused()
+            eng.set_paused(next)
+            if next { 1 } else { 0 }
+        } else if cmd == SSB_CMD_SET_PAUSED {
+            eng.set_paused(true)
+            1
+        } else if cmd == SSB_CMD_SET_RESUMED {
+            eng.set_paused(false)
+            0
+        } else {
+            if eng.is_paused() { 1 } else { 0 }
+        }
+    }
+    match result {
+        .Some(paused_i32) => {
+            ctx.paused = if paused_i32 != 0 { 1u32 } else { 0u32 }
+            paused_i32
+        }
+        .None => -1,
+    }
+}
+
 /// Runs the native hook loop with `engine` stored safely inside `std.hot` for the call lifetime.
-pub fn run_live_hook(
+priv fn run_live_hook(
     move engine: ScrollEngine,
     config_path: Option<str>,
     log_events: bool,
+    enable_tray: bool,
 ) -> i32 needs { NativeHook } {
     let eng = move engine
     let detected_hz = NativeHook.refresh_hz()
     eng.set_detected_refresh_hz(detected_hz)
     let tick_us = eng.effective_tick_interval_us()
+    let initial_paused = if eng.is_paused() { 1u32 } else { 0u32 }
     let handle = match std.hot.try_box_new<ScrollEngine>(move eng) {
         .Ok(h) => h,
         .Err(_) => { return SSB_ERR_HOOK }
@@ -177,18 +235,28 @@ pub fn run_live_hook(
         emit_horizontal: 0,
         log_events: if log_events { 1u32 } else { 0u32 },
         tick_interval_us: tick_us,
+        paused: initial_paused,
+        enable_tray: if enable_tray { 1u32 } else { 0u32 },
     }
     let path_bytes = match config_path {
         .Some(p) => std.bytes.of_str(p),
         .None => [],
     }
-    NativeHook.run_hook(wheel_callback, tick_callback, reload_callback, path_bytes, mut ctx, tick_us)
+    NativeHook.run_hook(
+        wheel_callback,
+        tick_callback,
+        reload_callback,
+        command_callback,
+        path_bytes,
+        mut ctx,
+        tick_us,
+    )
 }
 
 /// Injectable hook runtime backend so CLI tests can exercise live-mode flows without OS hooks.
 pub service HookBackend {
     fn is_supported() -> bool
-    fn run(move engine: ScrollEngine, config_path: Option<str>, log_events: bool) -> i32
+    fn run(move engine: ScrollEngine, config_path: Option<str>, log_events: bool, enable_tray: bool) -> i32
 }
 
 /// Production `HookBackend` backed by `NativeHook`.
@@ -196,7 +264,7 @@ pub layer NativeHookBackend: HookBackend needs { NativeHook } {
     fn is_supported() -> bool {
         NativeHook.is_supported() != 0u32
     }
-    fn run(move engine: ScrollEngine, config_path: Option<str>, log_events: bool) -> i32 {
-        run_live_hook(move engine, config_path, log_events)
+    fn run(move engine: ScrollEngine, config_path: Option<str>, log_events: bool, enable_tray: bool) -> i32 {
+        run_live_hook(move engine, config_path, log_events, enable_tray)
     }
 }

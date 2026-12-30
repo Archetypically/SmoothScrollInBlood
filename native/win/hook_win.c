@@ -22,6 +22,7 @@
 #include <string.h>
 
 #include "ssb_hook.h"
+#include "ssb_tray.h"
 
 #define SSB_PROC_CACHE_SIZE 16u
 #define SSB_PROC_CACHE_TTL_MS 2000u
@@ -33,6 +34,8 @@
 #define SSB_MAX_CONFIG_BYTES (1024u * 1024u)
 #define SSB_RELOAD_ERR_CAP 512u
 #define SSB_INSTANCE_MUTEX_NAME L"Local\\SmoothScrollInBlood"
+#define SSB_WM_TOGGLE_PAUSE  (WM_APP + 10u)
+#define SSB_WM_RELOAD_CONFIG (WM_APP + 11u)
 
 typedef struct {
     DWORD pid;
@@ -397,6 +400,24 @@ void ssb_hook_stop(void) {
     }
 }
 
+static void ssb_hook_post_thread_msg(UINT msg) {
+    LONG tid = InterlockedCompareExchange(&g_active_tid, 0, 0);
+    if (tid != 0) {
+        (void)PostThreadMessageW((DWORD)tid, msg, 0u, 0);
+    }
+}
+
+static void ssb_hook_on_tray_action(int32_t action, void *user_data) {
+    (void)user_data;
+    if (action == SSB_TRAY_ACTION_TOGGLE_PAUSE) {
+        ssb_hook_post_thread_msg(SSB_WM_TOGGLE_PAUSE);
+    } else if (action == SSB_TRAY_ACTION_RELOAD) {
+        ssb_hook_post_thread_msg(SSB_WM_RELOAD_CONFIG);
+    } else if (action == SSB_TRAY_ACTION_QUIT) {
+        ssb_hook_stop();
+    }
+}
+
 int32_t ssb_send_wheel(int32_t delta, uint32_t horizontal) {
     if (delta == 0) {
         return SSB_OK;
@@ -648,14 +669,15 @@ static void ssb_config_watcher_init(
     }
 }
 
-static int32_t ssb_config_watcher_try_reload_to(
+static int32_t ssb_config_watcher_try_reload_ex(
     ssb_config_watcher_t *w,
     ssb_reload_cb_t on_reload,
     ssb_hook_context_t *ctx,
     FILE *out,
-    FILE *err_out
+    FILE *err_out,
+    bool force
 ) {
-    if (!w || !on_reload || !ctx) {
+    if (!w || !on_reload || !ctx || w->file_path[0] == L'\0') {
         return SSB_RELOAD_ERR_STATE;
     }
 
@@ -677,7 +699,7 @@ static int32_t ssb_config_watcher_try_reload_to(
     }
 
     uint64_t hash = ssb_fnv1a64(buf, len);
-    if (w->has_last_seen && hash == w->last_seen_hash && len == w->last_seen_len) {
+    if (!force && w->has_last_seen && hash == w->last_seen_hash && len == w->last_seen_len) {
         free(buf);
         return SSB_RELOAD_OK;
     }
@@ -720,6 +742,16 @@ static int32_t ssb_config_watcher_try_reload_to(
         (void)fflush(err_out);
     }
     return rc;
+}
+
+static int32_t ssb_config_watcher_try_reload_to(
+    ssb_config_watcher_t *w,
+    ssb_reload_cb_t on_reload,
+    ssb_hook_context_t *ctx,
+    FILE *out,
+    FILE *err_out
+) {
+    return ssb_config_watcher_try_reload_ex(w, on_reload, ctx, out, err_out, false);
 }
 
 static void ssb_config_watcher_handle_event(
@@ -783,6 +815,7 @@ int32_t ssb_hook_run(
     ssb_wheel_cb_t on_wheel,
     ssb_tick_cb_t on_tick,
     ssb_reload_cb_t on_reload,
+    ssb_command_cb_t on_command,
     const uint8_t *config_path_ptr,
     size_t config_path_len,
     ssb_hook_context_t *ctx,
@@ -851,6 +884,19 @@ int32_t ssb_hook_run(
         ssb_config_watcher_init(&watcher, config_path_ptr, config_path_len, stderr);
     }
 
+    bool tray_started = false;
+    if (ctx->enable_tray != 0u) {
+        int32_t tray_rc = ssb_tray_start(
+            config_path_ptr, config_path_len, ctx->paused, ssb_hook_on_tray_action, NULL
+        );
+        if (tray_rc == SSB_TRAY_OK) {
+            tray_started = true;
+        } else {
+            fprintf(stderr, "smoothscroll: warning: failed to start system tray (code %d)\n", (int)tray_rc);
+            (void)fflush(stderr);
+        }
+    }
+
     int32_t loop_rc = SSB_OK;
     bool running = true;
     while (running) {
@@ -869,10 +915,31 @@ int32_t ssb_hook_run(
             break;
         }
 
+        bool need_manual_reload = false;
         while (PeekMessageW(&msg, NULL, 0u, 0u, PM_REMOVE)) {
             if (msg.message == WM_QUIT) {
                 running = false;
                 break;
+            }
+            if (msg.message == SSB_WM_TOGGLE_PAUSE) {
+                if (on_command) {
+                    int32_t next_paused = on_command(SSB_CMD_TOGGLE_PAUSE, ctx);
+                    if (next_paused >= 0) {
+                        ctx->paused = next_paused ? 1u : 0u;
+                        if (ctx->paused != 0u) {
+                            (void)CancelWaitableTimer(timer);
+                            t_need_tick = false;
+                        }
+                        if (tray_started) {
+                            ssb_tray_set_paused(ctx->paused);
+                        }
+                    }
+                }
+                continue;
+            }
+            if (msg.message == SSB_WM_RELOAD_CONFIG) {
+                need_manual_reload = true;
+                continue;
             }
             (void)TranslateMessage(&msg);
             (void)DispatchMessageW(&msg);
@@ -885,7 +952,25 @@ int32_t ssb_hook_run(
         }
 
         if (watcher.active && (wait_rc == (WAIT_OBJECT_0 + 1u) || WaitForSingleObject(watcher.change_handle, 0u) == WAIT_OBJECT_0)) {
-            ssb_config_watcher_handle_event(&watcher, on_reload, ctx, stdout, stderr);
+            if (need_manual_reload) {
+                if (!FindNextChangeNotification(watcher.change_handle)) {
+                    DWORD err = GetLastError();
+                    fprintf(
+                        stderr,
+                        "smoothscroll: warning: config watcher stopped for '%s' (win32 error %lu)\n",
+                        watcher.display_path,
+                        (unsigned long)err
+                    );
+                    (void)fflush(stderr);
+                    ssb_config_watcher_close(&watcher);
+                }
+            } else {
+                ssb_config_watcher_handle_event(&watcher, on_reload, ctx, stdout, stderr);
+            }
+        }
+
+        if (need_manual_reload && on_reload && watcher.file_path[0] != L'\0') {
+            (void)ssb_config_watcher_try_reload_ex(&watcher, on_reload, ctx, stdout, stderr, true);
         }
 
         if (wait_rc == WAIT_OBJECT_0 || t_need_tick) {
@@ -923,6 +1008,9 @@ int32_t ssb_hook_run(
     t_on_wheel = NULL;
     t_ctx = NULL;
     t_need_tick = false;
+    if (tray_started) {
+        ssb_tray_stop();
+    }
     ssb_instance_mutex_release(&instance_mutex);
     (void)InterlockedExchange(&g_active_tid, 0);
     return loop_rc;
