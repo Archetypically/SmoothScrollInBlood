@@ -37,6 +37,7 @@ pub struct ScrollEngine {
     pub pending_v: std.VecDeque<i32>
     pub pending_h: std.VecDeque<i32>
     pub paused: bool
+    pub detected_refresh_hz: u32
     pub seen_events: u64
     pub passed_events: u64
     pub swallowed_events: u64
@@ -67,12 +68,23 @@ pub fn ScrollEngine.new(mode: SpikeMode, config: Config) -> ScrollEngine {
         pending_v,
         pending_h,
         paused: false,
+        detected_refresh_hz: 0u32,
         seen_events: 0u64,
         passed_events: 0u64,
         swallowed_events: 0u64,
         emitted_v_sum: 0,
         emitted_h_sum: 0,
     }
+}
+
+/// Records the detected monitor refresh rate (in Hz) used when `config.tick_hz` is `AUTO_TICK_HZ`.
+pub fn ScrollEngine.set_detected_refresh_hz(mut e: ScrollEngine, hz: u32) {
+    e.detected_refresh_hz = hz
+}
+
+/// Returns the effective tick interval in microseconds for the active config and detected refresh rate.
+pub fn ScrollEngine.effective_tick_interval_us(e: ScrollEngine) -> u32 {
+    e.config.tick_interval_us_for(e.detected_refresh_hz)
 }
 
 /// Returns true when the engine is currently paused and passing all wheel events through.

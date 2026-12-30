@@ -3,6 +3,7 @@ namespace smoothscroll
 
 pub const DEFAULT_STEP_SIZE: i32 = 120
 pub const DEFAULT_ANIMATION_MS: u32 = 160
+pub const AUTO_TICK_HZ: u32 = 0
 pub const DEFAULT_TICK_HZ: u32 = 120
 
 pub const MIN_STEP_SIZE: i32 = 1
@@ -25,7 +26,7 @@ pub enum EasingCurve {
 pub struct Config {
     pub step_size: i32 = DEFAULT_STEP_SIZE
     pub animation_ms: u32 = DEFAULT_ANIMATION_MS
-    pub tick_hz: u32 = DEFAULT_TICK_HZ
+    pub tick_hz: u32 = AUTO_TICK_HZ
     pub curve: EasingCurve = .CubicOut
     pub smooth_horizontal: bool = true
     pub pass_fine_deltas: bool = true
@@ -59,7 +60,7 @@ pub fn Config.default() -> Config {
     Config {
         step_size: DEFAULT_STEP_SIZE,
         animation_ms: DEFAULT_ANIMATION_MS,
-        tick_hz: DEFAULT_TICK_HZ,
+        tick_hz: AUTO_TICK_HZ,
         curve: .CubicOut,
         smooth_horizontal: true,
         pass_fine_deltas: true,
@@ -71,12 +72,18 @@ pub fn Config.default() -> Config {
     }
 }
 
-/// Clamps numeric fields into safe non-zero ranges and pre-normalizes `excluded_apps`.
+/// Clamps numeric fields into safe ranges (preserving `tick_hz: 0` for auto-detect)
+/// and pre-normalizes `excluded_apps`.
 pub fn Config.sanitized(c: Config) -> Config {
+    let tick_hz = if c.tick_hz == AUTO_TICK_HZ {
+        AUTO_TICK_HZ
+    } else {
+        std.num.clamp(c.tick_hz, MIN_TICK_HZ, MAX_TICK_HZ)
+    }
     Config {
         step_size: std.num.clamp(c.step_size, MIN_STEP_SIZE, MAX_STEP_SIZE),
         animation_ms: std.num.clamp(c.animation_ms, MIN_ANIMATION_MS, MAX_ANIMATION_MS),
-        tick_hz: std.num.clamp(c.tick_hz, MIN_TICK_HZ, MAX_TICK_HZ),
+        tick_hz,
         curve: c.curve,
         smooth_horizontal: c.smooth_horizontal,
         pass_fine_deltas: c.pass_fine_deltas,
@@ -88,10 +95,30 @@ pub fn Config.sanitized(c: Config) -> Config {
     }
 }
 
-/// Returns the tick interval in microseconds derived from `tick_hz`.
-pub fn Config.tick_interval_us(c: Config) -> u32 {
-    let hz = std.num.clamp(c.tick_hz, MIN_TICK_HZ, MAX_TICK_HZ)
+/// Resolves the effective tick rate in Hz, using `detected_hz` (or `DEFAULT_TICK_HZ`
+/// when `detected_hz` is `0`) for `tick_hz: 0`, clamped to `MIN_TICK_HZ..=MAX_TICK_HZ`.
+pub fn Config.resolved_tick_hz(c: Config, detected_hz: u32) -> u32 {
+    let raw_hz = if c.tick_hz == AUTO_TICK_HZ {
+        if detected_hz > 0u32 {
+            detected_hz
+        } else {
+            DEFAULT_TICK_HZ
+        }
+    } else {
+        c.tick_hz
+    }
+    std.num.clamp(raw_hz, MIN_TICK_HZ, MAX_TICK_HZ)
+}
+
+/// Returns the tick interval in microseconds derived from `tick_hz` and `detected_hz`.
+pub fn Config.tick_interval_us_for(c: Config, detected_hz: u32) -> u32 {
+    let hz = c.resolved_tick_hz(detected_hz)
     1_000_000u32 / hz
+}
+
+/// Returns the tick interval in microseconds derived from `tick_hz` (falling back to `DEFAULT_TICK_HZ` for auto).
+pub fn Config.tick_interval_us(c: Config) -> u32 {
+    c.tick_interval_us_for(0u32)
 }
 
 /// Returns the animation duration in microseconds derived from `animation_ms`.
@@ -104,7 +131,7 @@ pub fn Config.animation_us(c: Config) -> u64 {
 priv struct ConfigWire {
     step_size: i32 = DEFAULT_STEP_SIZE
     animation_ms: u32 = DEFAULT_ANIMATION_MS
-    tick_hz: u32 = DEFAULT_TICK_HZ
+    tick_hz: u32 = AUTO_TICK_HZ
     curve: EasingCurve = .CubicOut
     smooth_horizontal: bool = true
     pass_fine_deltas: bool = true

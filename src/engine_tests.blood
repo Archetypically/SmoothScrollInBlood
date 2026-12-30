@@ -447,3 +447,21 @@ test "pause/resume cycle allocates zero heap memory in steady state" {
     assert res.2 == TICK_IDLE + ACTION_SWALLOW_AND_TICK
     assert res.3 == 120
 }
+
+test "ScrollEngine uses detected_refresh_hz for auto tick_hz and honors explicit overrides" {
+    let eng = ScrollEngine.new(.Smooth, Config.default())
+    assert eng.detected_refresh_hz == 0u32
+    assert eng.effective_tick_interval_us() == 8_333u32
+
+    eng.set_detected_refresh_hz(144u32)
+    assert eng.effective_tick_interval_us() == 6_944u32
+
+    eng.reload_config_json("{\"tick_hz\":60}")?
+    assert eng.effective_tick_interval_us() == 16_666u32
+
+    eng.reload_config_json("{\"tick_hz\":0}")?
+    assert eng.effective_tick_interval_us() == 6_944u32
+
+    eng.set_detected_refresh_hz(0u32)
+    assert eng.effective_tick_interval_us() == 8_333u32
+}
