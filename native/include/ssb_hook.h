@@ -37,12 +37,13 @@ extern "C" {
 #define SSB_RELOAD_ERR_STATE 3
 
 /* Return codes from ssb_hook_run / ssb_send_wheel. */
-#define SSB_OK              0
-#define SSB_ERR_UNSUPPORTED 1
-#define SSB_ERR_HOOK        2
-#define SSB_ERR_TIMER       3
-#define SSB_ERR_SEND_INPUT  4
-#define SSB_ERR_BUSY        5
+#define SSB_OK                  0
+#define SSB_ERR_UNSUPPORTED     1
+#define SSB_ERR_HOOK            2
+#define SSB_ERR_TIMER           3
+#define SSB_ERR_SEND_INPUT      4
+#define SSB_ERR_BUSY            5
+#define SSB_ERR_ALREADY_RUNNING 6
 
 /* Matches Blood @repr(C) RawWheelEvent (40 bytes, no padding). */
 typedef struct {

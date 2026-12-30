@@ -32,6 +32,7 @@ pub const SSB_ERR_HOOK: i32 = 2
 pub const SSB_ERR_TIMER: i32 = 3
 pub const SSB_ERR_SEND_INPUT: i32 = 4
 pub const SSB_ERR_BUSY: i32 = 5
+pub const SSB_ERR_ALREADY_RUNNING: i32 = 6
 
 /// Return codes matching `SSB_RELOAD_*` in `native/include/ssb_hook.h`.
 pub const SSB_RELOAD_OK: i32 = 0

@@ -29,6 +29,7 @@
 #define SSB_CONFIG_DISPLAY_MAX 512u
 #define SSB_MAX_CONFIG_BYTES (1024u * 1024u)
 #define SSB_RELOAD_ERR_CAP 512u
+#define SSB_INSTANCE_MUTEX_NAME L"Local\\SmoothScrollInBlood"
 
 typedef struct {
     DWORD pid;
@@ -632,6 +633,35 @@ static void ssb_config_watcher_handle_event(
     (void)ssb_config_watcher_try_reload_to(w, on_reload, ctx, out, err_out);
 }
 
+static int32_t ssb_instance_mutex_acquire_named(const wchar_t *name, HANDLE *out_mutex) {
+    if (out_mutex) {
+        *out_mutex = NULL;
+    }
+    if (!name || !out_mutex) {
+        return SSB_ERR_HOOK;
+    }
+    SetLastError(ERROR_SUCCESS);
+    HANDLE mutex = CreateMutexW(NULL, TRUE, name);
+    DWORD err = GetLastError();
+    if (mutex == NULL) {
+        return err == ERROR_ACCESS_DENIED ? SSB_ERR_ALREADY_RUNNING : SSB_ERR_HOOK;
+    }
+    if (err == ERROR_ALREADY_EXISTS) {
+        (void)CloseHandle(mutex);
+        return SSB_ERR_ALREADY_RUNNING;
+    }
+    *out_mutex = mutex;
+    return SSB_OK;
+}
+
+static void ssb_instance_mutex_release(HANDLE *mutex) {
+    if (mutex && *mutex != NULL) {
+        (void)ReleaseMutex(*mutex);
+        (void)CloseHandle(*mutex);
+        *mutex = NULL;
+    }
+}
+
 int32_t ssb_hook_run(
     ssb_wheel_cb_t on_wheel,
     ssb_tick_cb_t on_tick,
@@ -655,6 +685,13 @@ int32_t ssb_hook_run(
         return SSB_ERR_BUSY;
     }
 
+    HANDLE instance_mutex = NULL;
+    int32_t mutex_rc = ssb_instance_mutex_acquire_named(SSB_INSTANCE_MUTEX_NAME, &instance_mutex);
+    if (mutex_rc != SSB_OK) {
+        (void)InterlockedExchange(&g_active_tid, 0);
+        return mutex_rc;
+    }
+
     memset(t_proc_cache, 0, sizeof(t_proc_cache));
     t_proc_cache_next = 0u;
     t_log_head = 0u;
@@ -672,6 +709,7 @@ int32_t ssb_hook_run(
     if (timer == NULL) {
         t_on_wheel = NULL;
         t_ctx = NULL;
+        ssb_instance_mutex_release(&instance_mutex);
         (void)InterlockedExchange(&g_active_tid, 0);
         return SSB_ERR_TIMER;
     }
@@ -683,6 +721,7 @@ int32_t ssb_hook_run(
         (void)CloseHandle(timer);
         t_on_wheel = NULL;
         t_ctx = NULL;
+        ssb_instance_mutex_release(&instance_mutex);
         (void)InterlockedExchange(&g_active_tid, 0);
         return SSB_ERR_HOOK;
     }
@@ -766,6 +805,7 @@ int32_t ssb_hook_run(
     t_on_wheel = NULL;
     t_ctx = NULL;
     t_need_tick = false;
+    ssb_instance_mutex_release(&instance_mutex);
     (void)InterlockedExchange(&g_active_tid, 0);
     return loop_rc;
 }
