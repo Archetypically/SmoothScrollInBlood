@@ -10,6 +10,8 @@ test "default config has sensible values and default browser/editor exclusions" 
     assert cfg.curve == .CubicOut
     assert cfg.smooth_horizontal
     assert cfg.pass_fine_deltas
+    assert cfg.fine_stream_window_ms == DEFAULT_FINE_STREAM_WINDOW_MS
+    assert cfg.fine_stream_window_us() == 300_000u64
     assert cfg.pass_ctrl_wheel
     assert !cfg.pass_shift_wheel
     assert cfg.exclude_fullscreen
@@ -157,4 +159,25 @@ test "Config.to_pretty_json produces indented round-trippable JSON" {
     assert pretty.contains("\n")
     let decoded = Config.from_json(pretty)?
     assert decoded == cfg
+}
+
+test "config decodes, clamps, and round-trips fine_stream_window_ms" {
+    let partial = Config.from_json("{}")?
+    assert partial.fine_stream_window_ms == DEFAULT_FINE_STREAM_WINDOW_MS
+    assert partial.fine_stream_window_us() == 300_000u64
+
+    let disabled = Config.from_json("{\"fine_stream_window_ms\":0}")?
+    assert disabled.fine_stream_window_ms == 0u32
+    assert disabled.fine_stream_window_us() == 0u64
+    assert Config.from_json(Config.to_json(disabled))? == disabled
+
+    let clamped = Config.from_json("{\"fine_stream_window_ms\":9999}")?
+    assert clamped.fine_stream_window_ms == MAX_FINE_STREAM_WINDOW_MS
+    assert clamped.fine_stream_window_us() == 2_000_000u64
+    assert Config.from_json(Config.to_json(clamped))? == clamped
+
+    let custom = Config.from_json("{\"fine_stream_window_ms\":450}")?
+    assert custom.fine_stream_window_ms == 450u32
+    assert custom.fine_stream_window_us() == 450_000u64
+    assert Config.from_json(Config.to_json(custom))? == custom
 }

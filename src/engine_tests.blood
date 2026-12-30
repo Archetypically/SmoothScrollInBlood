@@ -465,3 +465,128 @@ test "ScrollEngine uses detected_refresh_hz for auto tick_hz and honors explicit
     eng.set_detected_refresh_hz(0u32)
     assert eng.effective_tick_interval_us() == 8_333u32
 }
+
+test "fine-delta burst hysteresis suppresses mid-stream coarse multiples until quiet window elapses" {
+    let eng = ScrollEngine.new(.Smooth, Config.default())
+    // Fine delta at t = 0us must arm the window (Option<u64>, not 0 sentinel).
+    assert eng.on_wheel(15, false, 0u32, 0u64, 0u64, "notepad.exe") == ACTION_PASS
+    // Coarse multiples within 300ms (strictly < 300_000us) pass through untouched.
+    assert eng.on_wheel(120, false, 0u32, 0u64, 100_000u64, "notepad.exe") == ACTION_PASS
+    assert eng.on_wheel(-120, false, 0u32, 0u64, 200_000u64, "notepad.exe") == ACTION_PASS
+    assert eng.on_wheel(240, false, 0u32, 0u64, 299_999u64, "notepad.exe") == ACTION_PASS
+    // Exact boundary (elapsed == 300_000us) captures normally again.
+    assert eng.on_wheel(120, false, 0u32, 0u64, 300_000u64, "notepad.exe") == ACTION_SWALLOW_AND_TICK
+    assert eng.swallowed_events == 1u64
+    assert eng.passed_events == 4u64
+
+    // Same behavior in Reemit mode.
+    let reemit = ScrollEngine.new(.Reemit, Config.default())
+    assert reemit.on_wheel(30, false, 0u32, 0u64, 0u64, "notepad.exe") == ACTION_PASS
+    assert reemit.on_wheel(120, false, 0u32, 0u64, 150_000u64, "notepad.exe") == ACTION_PASS
+    assert reemit.on_wheel(120, false, 0u32, 0u64, 299_999u64, "notepad.exe") == ACTION_PASS
+    assert reemit.on_wheel(120, false, 0u32, 0u64, 300_000u64, "notepad.exe") == ACTION_SWALLOW_AND_TICK
+    let out = reemit.on_tick(301_000u64)
+    assert out.emit_vertical == 120
+    assert out.status == TICK_IDLE
+}
+
+test "fine-delta burst window refreshes only on genuine fine deltas, not passed coarse or self-injected events" {
+    let eng = ScrollEngine.new(.Smooth, Config.default())
+    // Passed-through coarse 120 at 200ms must NOT refresh the window.
+    assert eng.on_wheel(15, false, 0u32, 0u64, 0u64, "notepad.exe") == ACTION_PASS
+    assert eng.on_wheel(120, false, 0u32, 0u64, 200_000u64, "notepad.exe") == ACTION_PASS
+    assert eng.on_wheel(120, false, 0u32, 0u64, 350_000u64, "notepad.exe") == ACTION_SWALLOW_AND_TICK
+
+    // Genuine fine delta at 1_200ms refreshes the window started at 1_000ms.
+    assert eng.on_wheel(10, false, 0u32, 0u64, 1_000_000u64, "notepad.exe") == ACTION_PASS
+    assert eng.on_wheel(-10, false, 0u32, 0u64, 1_200_000u64, "notepad.exe") == ACTION_PASS
+    assert eng.on_wheel(120, false, 0u32, 0u64, 1_400_000u64, "notepad.exe") == ACTION_PASS
+    assert eng.on_wheel(120, false, 0u32, 0u64, 1_499_999u64, "notepad.exe") == ACTION_PASS
+    assert eng.on_wheel(120, false, 0u32, 0u64, 1_500_000u64, "notepad.exe") == ACTION_SWALLOW_AND_TICK
+
+    // Self-injected fine delta must neither arm nor refresh the window.
+    assert eng.on_wheel(8, false, FLAG_INJECTED, INJECT_TAG, 2_000_000u64, "notepad.exe") == ACTION_PASS
+    assert eng.on_wheel(120, false, 0u32, 0u64, 2_050_000u64, "notepad.exe") == ACTION_SWALLOW_AND_TICK
+
+    // Self-injected fine delta during an active window must not extend it.
+    assert eng.on_wheel(12, false, 0u32, 0u64, 3_000_000u64, "notepad.exe") == ACTION_PASS
+    assert eng.on_wheel(8, false, FLAG_INJECTED, INJECT_TAG, 3_200_000u64, "notepad.exe") == ACTION_PASS
+    assert eng.on_wheel(120, false, 0u32, 0u64, 3_300_000u64, "notepad.exe") == ACTION_SWALLOW_AND_TICK
+}
+
+test "fine-delta burst windows track vertical and horizontal axes independently" {
+    let eng = ScrollEngine.new(.Smooth, Config.default())
+    assert eng.on_wheel(15, false, 0u32, 0u64, 0u64, "notepad.exe") == ACTION_PASS
+    // Fine vertical must not suppress coarse horizontal.
+    assert eng.on_wheel(-120, true, 0u32, 0u64, 50_000u64, "notepad.exe") == ACTION_SWALLOW_AND_TICK
+    assert eng.on_wheel(120, false, 0u32, 0u64, 100_000u64, "notepad.exe") == ACTION_PASS
+
+    // Fine horizontal must not suppress coarse vertical.
+    assert eng.on_wheel(20, true, 0u32, 0u64, 1_000_000u64, "notepad.exe") == ACTION_PASS
+    assert eng.on_wheel(120, false, 0u32, 0u64, 1_050_000u64, "notepad.exe") == ACTION_SWALLOW_AND_TICK
+    assert eng.on_wheel(120, true, 0u32, 0u64, 1_100_000u64, "notepad.exe") == ACTION_PASS
+    assert eng.on_wheel(120, true, 0u32, 0u64, 1_300_000u64, "notepad.exe") == ACTION_SWALLOW_AND_TICK
+}
+
+test "fine-delta burst hysteresis respects zero window, pass_fine_deltas reload, out-of-order time, and pause" {
+    // Window of 0 disables hysteresis while fine deltas still pass through.
+    let zero_win = ScrollEngine.new(.Smooth, Config { fine_stream_window_ms: 0u32, ..Config.default() })
+    assert zero_win.on_wheel(15, false, 0u32, 0u64, 0u64, "notepad.exe") == ACTION_PASS
+    assert zero_win.on_wheel(120, false, 0u32, 0u64, 1_000u64, "notepad.exe") == ACTION_SWALLOW_AND_TICK
+
+    // Reloading pass_fine_deltas=false disables hysteresis immediately.
+    let eng = ScrollEngine.new(.Smooth, Config.default())
+    assert eng.on_wheel(15, false, 0u32, 0u64, 100_000u64, "notepad.exe") == ACTION_PASS
+    assert eng.on_wheel(120, false, 0u32, 0u64, 150_000u64, "notepad.exe") == ACTION_PASS
+    eng.reload_config(Config { pass_fine_deltas: false, ..Config.default() })
+    assert eng.on_wheel(120, false, 0u32, 0u64, 160_000u64, "notepad.exe") == ACTION_SWALLOW_AND_TICK
+
+    // Out-of-order timestamps must not trap or move the window backward.
+    let ooo = ScrollEngine.new(.Smooth, Config.default())
+    assert ooo.on_wheel(15, false, 0u32, 0u64, 500_000u64, "notepad.exe") == ACTION_PASS
+    assert ooo.on_wheel(15, false, 0u32, 0u64, 200_000u64, "notepad.exe") == ACTION_PASS
+    assert ooo.last_fine_v_us == .Some(500_000u64)
+    assert ooo.on_wheel(120, false, 0u32, 0u64, 400_000u64, "notepad.exe") == ACTION_SWALLOW_AND_TICK
+    assert ooo.on_wheel(120, false, 0u32, 0u64, 799_999u64, "notepad.exe") == ACTION_PASS
+    assert ooo.on_wheel(120, false, 0u32, 0u64, 800_000u64, "notepad.exe") == ACTION_SWALLOW_AND_TICK
+
+    // Pausing clears active fine-delta burst timestamps.
+    let pausable = ScrollEngine.new(.Smooth, Config.default())
+    assert pausable.on_wheel(15, false, 0u32, 0u64, 0u64, "notepad.exe") == ACTION_PASS
+    assert pausable.on_wheel(15, true, 0u32, 0u64, 0u64, "notepad.exe") == ACTION_PASS
+    pausable.set_paused(true)
+    assert pausable.last_fine_v_us == .None
+    assert pausable.last_fine_h_us == .None
+    pausable.set_paused(false)
+    assert pausable.on_wheel(120, false, 0u32, 0u64, 50_000u64, "notepad.exe") == ACTION_SWALLOW_AND_TICK
+    assert pausable.on_wheel(120, true, 0u32, 0u64, 50_000u64, "notepad.exe") == ACTION_SWALLOW_AND_TICK
+}
+
+@budget(max_heap_allocs: 0)
+priv fn fine_hysteresis_zero_alloc(mut eng: ScrollEngine, proc_path: str) -> (i32, i32, i32, i32, i64) {
+    let a1 = eng.on_wheel(15, false, 0u32, 0u64, 0u64, proc_path)
+    let a2 = eng.on_wheel(120, false, 0u32, 0u64, 100_000u64, proc_path)
+    let a3 = eng.on_wheel(120, true, 0u32, 0u64, 100_000u64, proc_path)
+    let a4 = eng.on_wheel(120, false, 0u32, 0u64, 300_000u64, proc_path)
+    let v_sum = 0i64
+    let now = 300_000u64
+    for _ in 0..40u64 {
+        now += 8_333u64
+        let out = eng.on_tick(now)
+        v_sum += out.emit_vertical.to_i64()
+        if out.status == TICK_IDLE {
+            break
+        }
+    }
+    (a1, a2, a3, a4, v_sum)
+}
+
+test "fine-delta burst hysteresis allocates zero heap memory in steady state" {
+    let eng = ScrollEngine.new(.Smooth, Config.default())
+    let res = fine_hysteresis_zero_alloc(mut eng, "notepad.exe")
+    assert res.0 == ACTION_PASS
+    assert res.1 == ACTION_PASS
+    assert res.2 == ACTION_SWALLOW_AND_TICK
+    assert res.3 == ACTION_SWALLOW_AND_TICK
+    assert res.4 == 120
+}
