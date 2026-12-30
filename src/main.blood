@@ -471,6 +471,9 @@ pub fn run_cli(raw_args: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Stdio, std
     let rc = HookBackend.run(move engine, loaded.path, log_events)
     if rc == SSB_OK {
         0u8
+    } else if rc == SSB_ERR_ALREADY_RUNNING {
+        std.sys.Stdio.write_err_bytes("smoothscroll: another instance is already running\n")?
+        1u8
     } else {
         std.sys.Stdio.write_err_bytes("smoothscroll: hook exited with code $rc\n")?
         1u8

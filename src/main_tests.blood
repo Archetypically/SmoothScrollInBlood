@@ -641,3 +641,19 @@ test "simulate_motion_trace_with_burst handles unsorted bursts and negative delt
     assert neg_text.contains("drift=0")
     assert neg_text.contains("conserved=true")
 }
+
+priv layer FakeAlreadyRunningHook: HookBackend {
+    fn is_supported() -> bool { true }
+    fn run(move _engine: ScrollEngine, _config_path: Option<str>, _log_events: bool) -> i32 {
+        SSB_ERR_ALREADY_RUNNING
+    }
+}
+
+test "CLI live mode reports another instance already running and exits non-zero" {
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture, std.sys.MemFs, FakeAlreadyRunningHook } {
+        seed_host_env()
+        let code = run_cli([])?
+        assert code == 1u8
+        assert std.sys.Stdio.Capture.stderr_text()?.contains("already running")
+    }
+}

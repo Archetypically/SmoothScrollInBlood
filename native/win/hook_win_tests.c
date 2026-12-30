@@ -942,6 +942,95 @@ static void test_config_watcher_live_reload(void) {
     (void)RemoveDirectoryW(temp_dir);
 }
 
+static bool wait_for_instance_mutex(HANDLE thread, DWORD timeout_ms) {
+    ULONGLONG start_ms = GetTickCount64();
+    while (GetTickCount64() - start_ms < (ULONGLONG)timeout_ms) {
+        HANDLE probe = OpenMutexW(SYNCHRONIZE, FALSE, SSB_INSTANCE_MUTEX_NAME);
+        if (probe != NULL) {
+            (void)CloseHandle(probe);
+            return true;
+        }
+        if (WaitForSingleObject(thread, 5u) == WAIT_OBJECT_0) {
+            break;
+        }
+    }
+    HANDLE probe = OpenMutexW(SYNCHRONIZE, FALSE, SSB_INSTANCE_MUTEX_NAME);
+    if (probe != NULL) {
+        (void)CloseHandle(probe);
+        return true;
+    }
+    return false;
+}
+
+static void test_single_instance_mutex_guard(void) {
+    CHECK(SSB_ERR_ALREADY_RUNNING == 6);
+
+    HANDLE dummy = (HANDLE)1;
+    CHECK(ssb_instance_mutex_acquire_named(NULL, &dummy) == SSB_ERR_HOOK);
+    CHECK(dummy == NULL);
+    CHECK(ssb_instance_mutex_acquire_named(SSB_INSTANCE_MUTEX_NAME, NULL) == SSB_ERR_HOOK);
+    ssb_instance_mutex_release(NULL);
+
+    HANDLE first = NULL;
+    CHECK(ssb_instance_mutex_acquire_named(SSB_INSTANCE_MUTEX_NAME, &first) == SSB_OK);
+    CHECK(first != NULL);
+
+    HANDLE second = (HANDLE)1;
+    CHECK(ssb_instance_mutex_acquire_named(SSB_INSTANCE_MUTEX_NAME, &second) == SSB_ERR_ALREADY_RUNNING);
+    CHECK(second == NULL);
+
+    ssb_hook_context_t ctx;
+    memset(&ctx, 0, sizeof(ctx));
+    t_on_wheel = NULL;
+    t_ctx = NULL;
+    int32_t dup_rc = ssb_hook_run(lifecycle_wheel_cb, lifecycle_tick_cb, NULL, NULL, 0u, &ctx, 8333u);
+    CHECK_MSG(dup_rc == SSB_ERR_ALREADY_RUNNING, "dup_rc=%" PRId32, dup_rc);
+    CHECK(t_on_wheel == NULL);
+    CHECK(t_ctx == NULL);
+    CHECK(InterlockedCompareExchange(&g_active_tid, 0, 0) == 0);
+
+    ssb_instance_mutex_release(&first);
+    CHECK(first == NULL);
+
+    CHECK(ssb_instance_mutex_acquire_named(SSB_INSTANCE_MUTEX_NAME, &first) == SSB_OK);
+    CHECK(first != NULL);
+    ssb_instance_mutex_release(&first);
+    CHECK(first == NULL);
+
+    /* Live worker lifecycle: mutex is held while running and released on exit. */
+    hook_worker_args_t args1;
+    init_worker_args(&args1, 8333u);
+    HANDLE t1 = CreateThread(NULL, 0u, hook_worker_proc, &args1, 0u, NULL);
+    CHECK(t1 != NULL);
+    if (t1 != NULL) {
+        CHECK(wait_for_active_tid(t1, 5000u));
+        CHECK(wait_for_instance_mutex(t1, 2000u));
+
+        HANDLE dup = (HANDLE)1;
+        int32_t acq_rc = ssb_instance_mutex_acquire_named(SSB_INSTANCE_MUTEX_NAME, &dup);
+        CHECK_MSG(acq_rc == SSB_ERR_ALREADY_RUNNING, "acq_rc=%" PRId32, acq_rc);
+        CHECK(dup == NULL);
+
+        stop_and_join_worker(t1, &args1);
+    }
+
+    HANDLE after = NULL;
+    CHECK(ssb_instance_mutex_acquire_named(SSB_INSTANCE_MUTEX_NAME, &after) == SSB_OK);
+    CHECK(after != NULL);
+    ssb_instance_mutex_release(&after);
+
+    /* Subsequent worker launch succeeds cleanly after release. */
+    hook_worker_args_t args2;
+    init_worker_args(&args2, 8333u);
+    HANDLE t2 = CreateThread(NULL, 0u, hook_worker_proc, &args2, 0u, NULL);
+    CHECK(t2 != NULL);
+    if (t2 != NULL) {
+        CHECK(wait_for_active_tid(t2, 5000u));
+        CHECK(wait_for_instance_mutex(t2, 2000u));
+        stop_and_join_worker(t2, &args2);
+    }
+}
+
 int main(void) {
     test_now_us_monotonic_and_non_overflow();
     test_proc_cache_hit_ttl_and_eviction();
@@ -950,11 +1039,12 @@ int main(void) {
     test_mouse_proc_inject_fast_path_and_dispatch();
     test_hook_run_and_concurrent_stop_lifecycle();
     test_config_watcher_live_reload();
+    test_single_instance_mutex_guard();
 
     if (g_failures != 0) {
         fprintf(stderr, "hook_win_tests: %d failure(s)\n", g_failures);
         return 1;
     }
-    fprintf(stdout, "hook_win_tests: all 7 suites passed\n");
+    fprintf(stdout, "hook_win_tests: all 8 suites passed\n");
     return 0;
 }
