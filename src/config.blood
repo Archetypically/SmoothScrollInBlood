@@ -5,6 +5,7 @@ pub const DEFAULT_STEP_SIZE: i32 = 120
 pub const DEFAULT_ANIMATION_MS: u32 = 160
 pub const AUTO_TICK_HZ: u32 = 0
 pub const DEFAULT_TICK_HZ: u32 = 120
+pub const DEFAULT_FINE_STREAM_WINDOW_MS: u32 = 300
 
 pub const MIN_STEP_SIZE: i32 = 1
 pub const MAX_STEP_SIZE: i32 = 2400
@@ -12,6 +13,8 @@ pub const MIN_ANIMATION_MS: u32 = 16
 pub const MAX_ANIMATION_MS: u32 = 1000
 pub const MIN_TICK_HZ: u32 = 30
 pub const MAX_TICK_HZ: u32 = 500
+pub const MIN_FINE_STREAM_WINDOW_MS: u32 = 0
+pub const MAX_FINE_STREAM_WINDOW_MS: u32 = 2000
 
 /// Supported easing curves for scroll animations.
 @derive(Copy, Eq, Show, std.Json)
@@ -30,6 +33,7 @@ pub struct Config {
     pub curve: EasingCurve = .CubicOut
     pub smooth_horizontal: bool = true
     pub pass_fine_deltas: bool = true
+    pub fine_stream_window_ms: u32 = DEFAULT_FINE_STREAM_WINDOW_MS
     pub pass_ctrl_wheel: bool = true
     pub pass_shift_wheel: bool = false
     pub exclude_fullscreen: bool = true
@@ -64,6 +68,7 @@ pub fn Config.default() -> Config {
         curve: .CubicOut,
         smooth_horizontal: true,
         pass_fine_deltas: true,
+        fine_stream_window_ms: DEFAULT_FINE_STREAM_WINDOW_MS,
         pass_ctrl_wheel: true,
         pass_shift_wheel: false,
         exclude_fullscreen: true,
@@ -87,6 +92,7 @@ pub fn Config.sanitized(c: Config) -> Config {
         curve: c.curve,
         smooth_horizontal: c.smooth_horizontal,
         pass_fine_deltas: c.pass_fine_deltas,
+        fine_stream_window_ms: std.num.clamp(c.fine_stream_window_ms, MIN_FINE_STREAM_WINDOW_MS, MAX_FINE_STREAM_WINDOW_MS),
         pass_ctrl_wheel: c.pass_ctrl_wheel,
         pass_shift_wheel: c.pass_shift_wheel,
         exclude_fullscreen: c.exclude_fullscreen,
@@ -127,6 +133,12 @@ pub fn Config.animation_us(c: Config) -> u64 {
     ms.to_u64() * 1000u64
 }
 
+/// Returns the fine-delta burst hysteresis window in microseconds.
+pub fn Config.fine_stream_window_us(c: Config) -> u64 {
+    let ms = std.num.clamp(c.fine_stream_window_ms, MIN_FINE_STREAM_WINDOW_MS, MAX_FINE_STREAM_WINDOW_MS)
+    ms.to_u64() * 1000u64
+}
+
 @derive(std.Json)
 priv struct ConfigWire {
     step_size: i32 = DEFAULT_STEP_SIZE
@@ -135,6 +147,7 @@ priv struct ConfigWire {
     curve: EasingCurve = .CubicOut
     smooth_horizontal: bool = true
     pass_fine_deltas: bool = true
+    fine_stream_window_ms: u32 = DEFAULT_FINE_STREAM_WINDOW_MS
     pass_ctrl_wheel: bool = true
     pass_shift_wheel: bool = false
     exclude_fullscreen: bool = true
@@ -156,6 +169,7 @@ pub fn Config.from_json(text: str) -> Config fails { std.json.Bad } {
         curve: w.curve,
         smooth_horizontal: w.smooth_horizontal,
         pass_fine_deltas: w.pass_fine_deltas,
+        fine_stream_window_ms: w.fine_stream_window_ms,
         pass_ctrl_wheel: w.pass_ctrl_wheel,
         pass_shift_wheel: w.pass_shift_wheel,
         exclude_fullscreen: w.exclude_fullscreen,

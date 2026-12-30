@@ -36,6 +36,8 @@ pub struct ScrollEngine {
     pub queue: ScrollQueue
     pub pending_v: std.VecDeque<i32>
     pub pending_h: std.VecDeque<i32>
+    pub last_fine_v_us: Option<u64>
+    pub last_fine_h_us: Option<u64>
     pub paused: bool
     pub detected_refresh_hz: u32
     pub seen_events: u64
@@ -67,6 +69,8 @@ pub fn ScrollEngine.new(mode: SpikeMode, config: Config) -> ScrollEngine {
         queue,
         pending_v,
         pending_h,
+        last_fine_v_us: .None,
+        last_fine_h_us: .None,
         paused: false,
         detected_refresh_hz: 0u32,
         seen_events: 0u64,
@@ -92,13 +96,16 @@ pub fn ScrollEngine.is_paused(e: ScrollEngine) -> bool {
     e.paused
 }
 
-/// Sets runtime pause state. Pausing immediately clears active animation pulses and pending re-emits.
+/// Sets runtime pause state. Pausing immediately clears active animation pulses, pending re-emits,
+/// and per-axis fine-delta burst windows.
 pub fn ScrollEngine.set_paused(mut e: ScrollEngine, paused: bool) {
     e.paused = paused
     if paused {
         e.queue.clear()
         e.pending_v.clear()
         e.pending_h.clear()
+        e.last_fine_v_us = .None
+        e.last_fine_h_us = .None
     }
 }
 
@@ -119,6 +126,34 @@ pub fn scaled_delta(raw_delta: i32, step_size: i32) -> i64 {
     std.f64.round(scaled).to_i64()
 }
 
+priv fn ScrollEngine.record_fine_delta(mut e: ScrollEngine, horizontal: bool, time_us: u64) {
+    let current = if horizontal { e.last_fine_h_us } else { e.last_fine_v_us }
+    let next_us = match current {
+        .Some(prev) if prev > time_us => prev,
+        _ => time_us,
+    }
+    if horizontal {
+        e.last_fine_h_us = .Some(next_us)
+    } else {
+        e.last_fine_v_us = .Some(next_us)
+    }
+}
+
+priv fn ScrollEngine.in_fine_stream_window(e: ScrollEngine, horizontal: bool, time_us: u64) -> bool {
+    if !e.config.pass_fine_deltas {
+        return false
+    }
+    let window_us = e.config.fine_stream_window_us()
+    if window_us == 0u64 {
+        return false
+    }
+    let last = if horizontal { e.last_fine_h_us } else { e.last_fine_v_us }
+    match last {
+        .Some(last_us) if time_us >= last_us && (time_us - last_us) < window_us => true,
+        _ => false,
+    }
+}
+
 /// Handles one incoming wheel event from UTF-8 process bytes and returns an `SSB_ACTION_*` code.
 pub fn ScrollEngine.on_wheel(
     mut e: ScrollEngine,
@@ -135,6 +170,10 @@ pub fn ScrollEngine.on_wheel(
         return ACTION_PASS
     }
     let decision = classify_wheel(delta, flags, extra_info, horizontal, proc_name, e.config)
+    if decision is .PassFineDelta {
+        e.record_fine_delta(horizontal, time_us)
+    }
+    let capture = (decision is .Capture) && !e.in_fine_stream_window(horizontal, time_us)
 
     match e.mode {
         .Observe => {
@@ -142,7 +181,7 @@ pub fn ScrollEngine.on_wheel(
             ACTION_PASS
         }
         .Reemit => {
-            if decision is .Capture {
+            if capture {
                 e.swallowed_events += 1u64
                 if horizontal {
                     e.pending_h.push_back(delta)
@@ -156,7 +195,7 @@ pub fn ScrollEngine.on_wheel(
             }
         }
         .Smooth => {
-            if decision is .Capture {
+            if capture {
                 let target = scaled_delta(delta, e.config.step_size)
                 if target == 0 {
                     e.passed_events += 1u64

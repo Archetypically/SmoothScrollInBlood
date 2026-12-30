@@ -93,6 +93,7 @@ Example `config.json`:
   "curve": "CubicOut",
   "smooth_horizontal": true,
   "pass_fine_deltas": true,
+  "fine_stream_window_ms": 300,
   "pass_ctrl_wheel": true,
   "pass_shift_wheel": false,
   "exclude_fullscreen": true,
@@ -114,7 +115,7 @@ Example `config.json`:
 }
 ```
 
-`tick_hz: 0` auto-detects the active monitor's refresh rate on Windows (falling back to `120` Hz when unavailable). Invalid or out-of-range numeric values are clamped (`step_size` 1..2400, `animation_ms` 16..1000, non-zero `tick_hz` 30..500).
+`tick_hz: 0` auto-detects the active monitor's refresh rate on Windows (falling back to `120` Hz when unavailable). Invalid or out-of-range numeric values are clamped (`step_size` 1..2400, `animation_ms` 16..1000, non-zero `tick_hz` 30..500, `fine_stream_window_ms` 0..2000; `0` disables burst hysteresis).
 
 ## Repository Layout
 
