@@ -390,3 +390,87 @@ test "C-to-Blood reload_callback updates ScrollEngine config and rejects invalid
         assert final_eng.config.excluded_apps == ["notepad.exe"]
     }
 }
+
+test "C-to-Blood callback trampoline respects exclude_fullscreen for FLAG_FULLSCREEN events" {
+    provide { NativeHook } {
+        let eng = ScrollEngine.new(.Smooth, Config.default())
+        let .Ok(handle) = std.hot.try_box_new<ScrollEngine>(move eng) else {
+            assert false
+            return
+        }
+        defer { let _ = std.hot.try_box_drop<ScrollEngine>(handle) }
+
+        let events: Vec<RawWheelEvent> = [
+            make_event(120, 0u32, 0u32, 0u64, 0u64),
+            make_event(120, 0u32, FLAG_FULLSCREEN, 0u64, 0u64),
+        ]
+        let procs = "game.exe\ngame.exe"
+        let ticks: Vec<u64> = []
+        for i in 1..=25u64 {
+            ticks.push(i * 8000u64)
+        }
+        let actions: Vec<i32> = [0, 0]
+        let ctx = HookContext {
+            state_handle: handle,
+            emit_vertical: 0,
+            emit_horizontal: 0,
+            log_events: 0u32,
+            tick_interval_us: 0u32,
+        }
+        let v_sum = 0
+        let h_sum = 0
+
+        let active = NativeHook.run_scripted(
+            events,
+            std.bytes.of_str(procs),
+            ticks,
+            wheel_callback,
+            tick_callback,
+            mut ctx,
+            mut actions,
+            mut v_sum,
+            mut h_sum,
+        )
+        assert active > 0
+        assert actions[0] == ACTION_SWALLOW_AND_TICK
+        assert actions[1] == ACTION_PASS
+        assert v_sum == 120
+        assert h_sum == 0
+
+        let cfg2 = Config { exclude_fullscreen: false, ..Config.default() }
+        let eng2 = ScrollEngine.new(.Smooth, cfg2)
+        let .Ok(handle2) = std.hot.try_box_new<ScrollEngine>(move eng2) else {
+            assert false
+            return
+        }
+        defer { let _ = std.hot.try_box_drop<ScrollEngine>(handle2) }
+
+        let actions2: Vec<i32> = [0, 0]
+        let ctx2 = HookContext {
+            state_handle: handle2,
+            emit_vertical: 0,
+            emit_horizontal: 0,
+            log_events: 0u32,
+            tick_interval_us: 0u32,
+        }
+        let v_sum2 = 0
+        let h_sum2 = 0
+
+        let active2 = NativeHook.run_scripted(
+            events,
+            std.bytes.of_str(procs),
+            ticks,
+            wheel_callback,
+            tick_callback,
+            mut ctx2,
+            mut actions2,
+            mut v_sum2,
+            mut h_sum2,
+        )
+        assert active2 > 0
+        assert actions2[0] == ACTION_SWALLOW_AND_TICK
+        assert actions2[1] == ACTION_SWALLOW_AND_TICK
+        assert v_sum2 == 240
+        assert h_sum2 == 0
+    }
+}

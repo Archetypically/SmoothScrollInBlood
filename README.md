@@ -95,6 +95,7 @@ Example `config.json`:
   "pass_fine_deltas": true,
   "pass_ctrl_wheel": true,
   "pass_shift_wheel": false,
+  "exclude_fullscreen": true,
   "reverse_cancels": true,
   "excluded_apps": [
     "chrome.exe",

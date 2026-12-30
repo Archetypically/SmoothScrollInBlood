@@ -59,7 +59,7 @@ Verified against `anomalyco/blood` `v0.0.26` and `anomalyco/switchblade` on Dece
 - **Target-app exclusion:**
   Resolves the window under the cursor (`WindowFromPoint` -> `GetAncestor(GA_ROOT)` -> `GetWindowThreadProcessId` -> `OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION)` -> `QueryFullProcessImageNameW`), extracts the basename, and matches case-insensitively against `excluded_apps`.
   Default exclusions cover browsers and editors with built-in smooth scrolling: `chrome.exe`, `msedge.exe`, `firefox.exe`, `brave.exe`, `vivaldi.exe`, `opera.exe`, `zen.exe`, `arc.exe`, `code.exe`, `cursor.exe`, `zed.exe`, `devenv.exe`.
-  Fullscreen-game auto-exclusion via `SHQueryUserNotificationState` is a planned follow-up.
+  Fullscreen D3D/busy states are auto-excluded via `SHQueryUserNotificationState` (`QUNS_RUNNING_D3D_FULL_SCREEN` / `QUNS_BUSY`) behind a 500 ms thread-local TTL cache when `exclude_fullscreen` is `true`.
 - **UIPI / Elevation limitation (Windows rule):**
   A non-elevated process cannot hook or inject wheel input targeting an elevated (Administrator) window. This is enforced by Windows User Interface Privilege Isolation and should remain documented rather than worked around.
 
