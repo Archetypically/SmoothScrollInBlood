@@ -590,3 +590,311 @@ test "fine-delta burst hysteresis allocates zero heap memory in steady state" {
     assert res.3 == ACTION_SWALLOW_AND_TICK
     assert res.4 == 120
 }
+
+priv fn drain_engine_all(mut eng: ScrollEngine, start_us: u64, step_us: u64, max_steps: u64) -> (i64, i64, u64) {
+    let v_sum = 0i64
+    let h_sum = 0i64
+    let now = start_us
+    let ticks = 0u64
+    for _ in 0..max_steps {
+        now += step_us
+        let out = eng.on_tick(now)
+        v_sum += out.emit_vertical.to_i64()
+        h_sum += out.emit_horizontal.to_i64()
+        ticks += 1u64
+        if out.status == TICK_IDLE {
+            break
+        }
+    }
+    (v_sum, h_sum, ticks)
+}
+
+test "rapid-flick acceleration ramps monotonically, respects window/cap/reversal/axes/pause, and ignores Reemit" {
+    // Disabled by default: rapid notches all stay at 1.0x (120 each).
+    let off = ScrollEngine.new(.Smooth, Config.default())
+    for i in 0..4u64 {
+        assert off.on_wheel(120, false, 0u32, 0u64, i * 40_000u64, "notepad.exe") == ACTION_SWALLOW_AND_TICK
+    }
+    assert off.target_v_sum == 480
+    assert drain_engine_all(mut off, 120_000u64, 8_000u64, 60u64).0 == 480
+
+    // Enabled with default max_multiplier=2.5, ramp=6 (+0.25x per notch):
+    // 1.00, 1.25, 1.50, 1.75, 2.00, 2.25, 2.50, 2.50 (capped) => 120,150,180,210,240,270,300,300.
+    let accel_cfg = Config { accel_enabled: true, ..Config.default() }
+    let eng = ScrollEngine.new(.Smooth, accel_cfg)
+    let expected_targets: Vec<i64> = [120, 150, 180, 210, 240, 270, 300, 300]
+    let running = 0i64
+    let now = 0u64
+    for i in 0..expected_targets.len() {
+        assert eng.on_wheel(120, false, 0u32, 0u64, now, "notepad.exe") == ACTION_SWALLOW_AND_TICK
+        running += expected_targets[i]
+        assert eng.target_v_sum == running
+        now += 119_999u64
+    }
+    assert eng.target_v_sum == 1770
+    assert drain_engine_all(mut eng, now, 8_000u64, 80u64).0 == 1770
+    assert eng.emitted_v_sum == 1770
+
+    // Exact window boundary (120_000us) resets streak to 1.0x.
+    let t_after = now + 1u64
+    assert eng.on_wheel(120, false, 0u32, 0u64, t_after, "notepad.exe") == ACTION_SWALLOW_AND_TICK
+    assert eng.accel_v.streak == 0u32
+    assert eng.target_v_sum == 1770 + 120
+
+    // Direction reversal resets streak and ramps independently in the negative direction.
+    let t_rev = t_after + 20_000u64
+    assert eng.on_wheel(-120, false, 0u32, 0u64, t_rev, "notepad.exe") == ACTION_SWALLOW_AND_TICK
+    assert eng.accel_v.streak == 0u32
+    assert eng.accel_v.last_sign == -1
+    assert eng.target_v_sum == 1770 + 120 - 120
+    assert eng.on_wheel(-120, false, 0u32, 0u64, t_rev + 20_000u64, "notepad.exe") == ACTION_SWALLOW_AND_TICK
+    assert eng.accel_v.streak == 1u32
+    assert eng.target_v_sum == 1770 - 150
+
+    // Horizontal axis tracks its own independent streak.
+    assert eng.on_wheel(120, true, 0u32, 0u64, t_rev + 30_000u64, "notepad.exe") == ACTION_SWALLOW_AND_TICK
+    assert eng.accel_h.streak == 0u32
+    assert eng.target_h_sum == 120
+    assert eng.on_wheel(120, true, 0u32, 0u64, t_rev + 40_000u64, "notepad.exe") == ACTION_SWALLOW_AND_TICK
+    assert eng.accel_h.streak == 1u32
+    assert eng.target_h_sum == 270
+
+    // Out-of-order timestamp does not trap and resets streak safely.
+    assert eng.on_wheel(120, false, 0u32, 0u64, 1_000u64, "notepad.exe") == ACTION_SWALLOW_AND_TICK
+    assert eng.accel_v.streak == 0u32
+
+    // Pausing resets both axis acceleration states.
+    eng.set_paused(true)
+    assert eng.accel_v == AxisAccelState.new()
+    assert eng.accel_h == AxisAccelState.new()
+    eng.set_paused(false)
+    assert eng.on_wheel(120, false, 0u32, 0u64, 50_000u64, "notepad.exe") == ACTION_SWALLOW_AND_TICK
+    assert eng.accel_v.streak == 0u32
+
+    // Reemit mode ignores acceleration and step_size.
+    let reemit = ScrollEngine.new(.Reemit, accel_cfg)
+    assert reemit.on_wheel(120, false, 0u32, 0u64, 0u64, "notepad.exe") == ACTION_SWALLOW_AND_TICK
+    assert reemit.on_wheel(120, false, 0u32, 0u64, 20_000u64, "notepad.exe") == ACTION_SWALLOW_AND_TICK
+    assert reemit.target_v_sum == 240
+    assert drain_engine_all(mut reemit, 20_000u64, 1_000u64, 10u64).0 == 240
+
+    // Reloading accel_enabled=false disables acceleration immediately.
+    let live = ScrollEngine.new(.Smooth, accel_cfg)
+    assert live.on_wheel(120, false, 0u32, 0u64, 0u64, "notepad.exe") == ACTION_SWALLOW_AND_TICK
+    assert live.on_wheel(120, false, 0u32, 0u64, 20_000u64, "notepad.exe") == ACTION_SWALLOW_AND_TICK
+    assert live.target_v_sum == 270
+    live.reload_config(Config { accel_enabled: false, ..Config.default() })
+    assert live.on_wheel(120, false, 0u32, 0u64, 40_000u64, "notepad.exe") == ACTION_SWALLOW_AND_TICK
+    assert live.target_v_sum == 390
+}
+
+test "per-app override profiles apply step_size, animation_ms, curve, accel composition, and reload cleanly" {
+    let profiles = Map.new<str, AppProfile>()
+    profiles.insert("FastApp.EXE", AppProfile {
+        step_size: .Some(240),
+        animation_ms: .Some(48u32),
+        curve: .Some(.ExpoOut),
+    })
+    profiles.insert("CurveOnly.exe", AppProfile {
+        step_size: .None,
+        animation_ms: .None,
+        curve: .Some(.ExpoOut),
+    })
+    profiles.insert("Chrome.EXE", AppProfile {
+        step_size: .Some(480),
+        animation_ms: .Some(48u32),
+        curve: .Some(.ExpoOut),
+    })
+    let cfg = Config {
+        step_size: 120,
+        animation_ms: 160u32,
+        curve: .CubicOut,
+        accel_enabled: true,
+        app_profiles: profiles,
+        ..Config.default()
+    }
+
+    // Curve override alters early-tick output compared to global CubicOut.
+    let eng_global = ScrollEngine.new(.Smooth, Config { accel_enabled: false, ..cfg.clone() })
+    let eng_curve = ScrollEngine.new(.Smooth, Config { accel_enabled: false, ..cfg.clone() })
+    assert eng_global.on_wheel(120, false, 0u32, 0u64, 0u64, "notepad.exe") == ACTION_SWALLOW_AND_TICK
+    assert eng_curve.on_wheel(120, false, 0u32, 0u64, 0u64, "C:\\Apps\\CURVEONLY.EXE") == ACTION_SWALLOW_AND_TICK
+    let g_first = eng_global.on_tick(8_333u64).emit_vertical
+    let c_first = eng_curve.on_tick(8_333u64).emit_vertical
+    assert c_first > g_first
+    let g_rest = g_first.to_i64() + drain_engine_all(mut eng_global, 8_333u64, 8_333u64, 40u64).0
+    let c_rest = c_first.to_i64() + drain_engine_all(mut eng_curve, 8_333u64, 8_333u64, 40u64).0
+    assert g_rest == 120
+    assert c_rest == 120
+
+    // FastApp uses shorter animation_ms (48ms vs 160ms), excluded chrome still passes, and accel composes with profile step_size.
+    let eng = ScrollEngine.new(.Smooth, cfg)
+    assert eng.on_wheel(120, false, 0u32, 0u64, 0u64, "C:\\Google\\chrome.exe") == ACTION_PASS
+    assert eng.on_wheel(120, false, 0u32, 0u64, 0u64, "C:\\Apps\\fastapp.exe") == ACTION_SWALLOW_AND_TICK
+    assert eng.target_v_sum == 240
+    let fast_drain = drain_engine_all(mut eng, 0u64, 8_000u64, 30u64)
+    assert fast_drain.0 == 240
+    assert fast_drain.2 <= 8u64
+
+    // Rapid second flick composes 1.25x acceleration on top of FastApp's 240 step_size => 300.
+    let eng2 = ScrollEngine.new(.Smooth, Config {
+        accel_enabled: true,
+        app_profiles: eng.config.app_profiles.clone(),
+        ..Config.default()
+    })
+    assert eng2.on_wheel(120, false, 0u32, 0u64, 0u64, "fastapp.exe") == ACTION_SWALLOW_AND_TICK
+    assert eng2.on_wheel(120, false, 0u32, 0u64, 40_000u64, "fastapp.exe") == ACTION_SWALLOW_AND_TICK
+    assert eng2.target_v_sum == 240 + 300
+
+    // Live reload swaps profiles without losing conservation of in-flight pulses.
+    eng2.reload_config_json("{\"step_size\":100,\"app_profiles\":{\"notepad.exe\":{\"step_size\":220,\"curve\":\"QuintOut\"}}}")?
+    assert eng2.on_wheel(120, false, 0u32, 0u64, 60_000u64, "notepad.exe") == ACTION_SWALLOW_AND_TICK
+    assert drain_engine_all(mut eng2, 60_000u64, 8_000u64, 60u64).0 == eng2.target_v_sum
+    assert eng2.emitted_v_sum == eng2.target_v_sum
+}
+
+test "property: rapid-flick acceleration obeys bounds and conserves exact delta" (seed: u64, mut random: std.Tape) {
+    let notches = 1u64 + random.pick(12u64)
+    let step_size = (10u64 + random.pick(400u64)).to_i32()
+    let anim_ms = (20u64 + random.pick(280u64)).to_u32()
+    let sign = if random.pick(2u64) == 0u64 { 1 } else { -1 }
+    let max_mult = 1.0 + (random.pick(71u64).to_f64() / 10.0)
+    let window_ms = (20u64 + random.pick(480u64)).to_u32()
+    let horizontal = random.pick(2u64) == 1u64
+    let curve = match random.pick(3u64) {
+        0u64 => EasingCurve.CubicOut,
+        1u64 => EasingCurve.QuintOut,
+        _ => EasingCurve.ExpoOut,
+    }
+    let cfg = Config {
+        step_size,
+        animation_ms: anim_ms,
+        curve,
+        accel_enabled: true,
+        accel_max_multiplier: max_mult,
+        accel_window_ms: window_ms,
+        ..Config.default()
+    }
+    let eng = ScrollEngine.new(.Smooth, cfg)
+    let now = 0u64
+    let base_abs = scaled_delta(WHEEL_DELTA, step_size)
+    let max_abs = scaled_delta_with_multiplier(WHEEL_DELTA, step_size, max_mult)
+
+    for _ in 0..notches {
+        let prev_sum = if horizontal { eng.target_h_sum } else { eng.target_v_sum }
+        assert eng.on_wheel(sign * WHEEL_DELTA, horizontal, 0u32, 0u64, now, "notepad.exe") == ACTION_SWALLOW_AND_TICK
+        let next_sum = if horizontal { eng.target_h_sum } else { eng.target_v_sum }
+        let added = next_sum - prev_sum
+        let added_abs = if added < 0 { -added } else { added }
+        assert added_abs >= base_abs
+        assert added_abs <= max_abs
+        if sign > 0 {
+            assert added > 0
+        } else {
+            assert added < 0
+        }
+        now += random.pick(200_000u64)
+        let _ = eng.on_tick(now)
+    }
+    let _ = drain_engine_all(mut eng, now, 8_333u64, 120u64)
+    assert !eng.queue.is_active()
+    assert eng.emitted_v_sum == eng.target_v_sum
+    assert eng.emitted_h_sum == eng.target_h_sum
+}
+
+test "property: per-app profiles and acceleration conserve exact delta across mixed apps" (seed: u64, mut random: std.Tape) {
+    let profiles = Map.new<str, AppProfile>()
+    profiles.insert("app_a.exe", AppProfile {
+        step_size: .Some((20u64 + random.pick(300u64)).to_i32()),
+        animation_ms: .None,
+        curve: .Some(.ExpoOut),
+    })
+    profiles.insert("app_b.exe", AppProfile {
+        step_size: .None,
+        animation_ms: .Some((20u64 + random.pick(200u64)).to_u32()),
+        curve: .Some(.QuintOut),
+    })
+    let cfg = Config {
+        step_size: (20u64 + random.pick(200u64)).to_i32(),
+        animation_ms: (40u64 + random.pick(200u64)).to_u32(),
+        curve: .CubicOut,
+        accel_enabled: random.pick(2u64) == 1u64,
+        accel_max_multiplier: 1.0 + (random.pick(51u64).to_f64() / 10.0),
+        accel_window_ms: (30u64 + random.pick(300u64)).to_u32(),
+        app_profiles: profiles,
+        ..Config.default()
+    }
+    let eng = ScrollEngine.new(.Smooth, cfg)
+    let sign = if random.pick(2u64) == 0u64 { 1 } else { -1 }
+    let notches = 1u64 + random.pick(12u64)
+    let now = 0u64
+    let passed_excluded = 0u64
+
+    for _ in 0..notches {
+        let app_pick = random.pick(4u64)
+        let path = match app_pick {
+            0u64 => "C:\\Apps\\APP_A.EXE",
+            1u64 => "/opt/bin/App_B.exe",
+            2u64 => "notepad.exe",
+            _ => "C:\\Google\\Chrome.EXE",
+        }
+        let action = eng.on_wheel(sign * WHEEL_DELTA, false, 0u32, 0u64, now, path)
+        if app_pick == 3u64 {
+            assert action == ACTION_PASS
+            passed_excluded += 1u64
+        } else {
+            assert action == ACTION_SWALLOW_AND_TICK
+        }
+        now += random.pick(100_000u64)
+        let _ = eng.on_tick(now)
+    }
+    let _ = drain_engine_all(mut eng, now, 8_333u64, 120u64)
+    assert !eng.queue.is_active()
+    assert eng.passed_events == passed_excluded
+    assert eng.emitted_v_sum == eng.target_v_sum
+    assert eng.emitted_h_sum == 0
+}
+
+@budget(max_heap_allocs: 0)
+priv fn accel_and_profile_steady_state_zero_alloc(
+    mut eng: ScrollEngine,
+    profiled_path: str,
+    unlisted_path: str,
+) -> (i32, i32, i64, i64) {
+    let a1 = eng.on_wheel(120, false, 0u32, 0u64, 0u64, profiled_path)
+    let a2 = eng.on_wheel(120, false, 0u32, 0u64, 40_000u64, unlisted_path)
+    let v_sum = 0i64
+    let now = 40_000u64
+    for _ in 0..60u64 {
+        now += 8_333u64
+        let out = eng.on_tick(now)
+        v_sum += out.emit_vertical.to_i64()
+        if out.status == TICK_IDLE {
+            break
+        }
+    }
+    (a1, a2, eng.target_v_sum, v_sum)
+}
+
+test "acceleration and per-app profile hot path allocates zero heap memory with >23-byte paths" {
+    let profiles = Map.new<str, AppProfile>()
+    profiles.insert("SuperLongProfiledEditorBinary.exe", AppProfile {
+        step_size: .Some(240),
+        animation_ms: .Some(80u32),
+        curve: .Some(.ExpoOut),
+    })
+    let cfg = Config {
+        accel_enabled: true,
+        app_profiles: profiles,
+        ..Config.default()
+    }
+    let eng = ScrollEngine.new(.Smooth, cfg)
+    let profiled = "C:\\Program Files\\Custom Suite\\SUPERLONGPROFILEDEDITORBINARY.EXE"
+    let unlisted = "C:\\Program Files\\Other Suite\\VeryLongRegularApplication.exe"
+    let res = accel_and_profile_steady_state_zero_alloc(mut eng, profiled, unlisted)
+    assert res.0 == ACTION_SWALLOW_AND_TICK
+    assert res.1 == ACTION_SWALLOW_AND_TICK
+    // 240 * 1.0 + 120 * 1.25 = 390.
+    assert res.2 == 390
+    assert res.3 == 390
+}

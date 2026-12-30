@@ -29,6 +29,21 @@ pub struct TickOutput {
 
 priv const INITIAL_QUEUE_CAP: u64 = 16u64
 
+/// Number of consecutive rapid notches required to reach `accel_max_multiplier`.
+pub const ACCEL_RAMP_NOTCHES: u32 = 6u32
+
+/// Per-axis rapid-flick tracking for optional scroll acceleration.
+@derive(Copy, Eq, Show)
+pub struct AxisAccelState {
+    pub last_time_us: Option<u64>
+    pub last_sign: i32
+    pub streak: u32
+}
+
+pub fn AxisAccelState.new() -> AxisAccelState {
+    AxisAccelState { last_time_us: .None, last_sign: 0, streak: 0u32 }
+}
+
 /// Stateful scroll engine stored inside `std.hot` behind `HookContext.state_handle`.
 pub struct ScrollEngine {
     pub mode: SpikeMode
@@ -38,11 +53,15 @@ pub struct ScrollEngine {
     pub pending_h: std.VecDeque<i32>
     pub last_fine_v_us: Option<u64>
     pub last_fine_h_us: Option<u64>
+    pub accel_v: AxisAccelState
+    pub accel_h: AxisAccelState
     pub paused: bool
     pub detected_refresh_hz: u32
     pub seen_events: u64
     pub passed_events: u64
     pub swallowed_events: u64
+    pub target_v_sum: i64
+    pub target_h_sum: i64
     pub emitted_v_sum: i64
     pub emitted_h_sum: i64
 }
@@ -71,11 +90,15 @@ pub fn ScrollEngine.new(mode: SpikeMode, config: Config) -> ScrollEngine {
         pending_h,
         last_fine_v_us: .None,
         last_fine_h_us: .None,
+        accel_v: AxisAccelState.new(),
+        accel_h: AxisAccelState.new(),
         paused: false,
         detected_refresh_hz: 0u32,
         seen_events: 0u64,
         passed_events: 0u64,
         swallowed_events: 0u64,
+        target_v_sum: 0,
+        target_h_sum: 0,
         emitted_v_sum: 0,
         emitted_h_sum: 0,
     }
@@ -97,7 +120,7 @@ pub fn ScrollEngine.is_paused(e: ScrollEngine) -> bool {
 }
 
 /// Sets runtime pause state. Pausing immediately clears active animation pulses, pending re-emits,
-/// and per-axis fine-delta burst windows.
+/// per-axis fine-delta burst windows, and acceleration streaks.
 pub fn ScrollEngine.set_paused(mut e: ScrollEngine, paused: bool) {
     e.paused = paused
     if paused {
@@ -106,6 +129,8 @@ pub fn ScrollEngine.set_paused(mut e: ScrollEngine, paused: bool) {
         e.pending_h.clear()
         e.last_fine_v_us = .None
         e.last_fine_h_us = .None
+        e.accel_v = AxisAccelState.new()
+        e.accel_h = AxisAccelState.new()
     }
 }
 
@@ -120,10 +145,54 @@ pub fn ScrollEngine.reload_config_json(mut e: ScrollEngine, text: str) fails { s
     e.reload_config(next)
 }
 
-/// Converts a raw notch delta (in 120-unit increments) using `config.step_size`.
-pub fn scaled_delta(raw_delta: i32, step_size: i32) -> i64 {
-    let scaled = (raw_delta.to_f64() * step_size.to_f64()) / WHEEL_DELTA.to_f64()
+/// Converts a raw notch delta (in 120-unit increments) using `step_size` and a clamped acceleration multiplier.
+pub fn scaled_delta_with_multiplier(raw_delta: i32, step_size: i32, multiplier: f64) -> i64 {
+    let safe_mult = if std.f64.is_nan(multiplier) {
+        1.0
+    } else {
+        std.f64.clamp(multiplier, MIN_ACCEL_MULTIPLIER, MAX_ACCEL_MULTIPLIER)
+    }
+    let scaled = (raw_delta.to_f64() * step_size.to_f64() * safe_mult) / WHEEL_DELTA.to_f64()
     std.f64.round(scaled).to_i64()
+}
+
+/// Converts a raw notch delta (in 120-unit increments) using `step_size`.
+pub fn scaled_delta(raw_delta: i32, step_size: i32) -> i64 {
+    scaled_delta_with_multiplier(raw_delta, step_size, 1.0)
+}
+
+priv fn next_accel(state: AxisAccelState, delta: i32, time_us: u64, cfg: Config) -> (f64, AxisAccelState) {
+    if !cfg.accel_enabled {
+        return (1.0, AxisAccelState.new())
+    }
+    let sign: i32 = if delta > 0 {
+        1
+    } else if delta < 0 {
+        -1
+    } else {
+        0
+    }
+    if sign == 0 {
+        return (1.0, state)
+    }
+    let window_us = cfg.accel_window_us()
+    let next_streak = match state.last_time_us {
+        .Some(prev_us) if state.last_sign == sign && time_us >= prev_us && (time_us - prev_us) < window_us => {
+            if state.streak < ACCEL_RAMP_NOTCHES {
+                state.streak + 1u32
+            } else {
+                ACCEL_RAMP_NOTCHES
+            }
+        }
+        _ => 0u32,
+    }
+    let max_mult = sanitize_accel_multiplier(cfg.accel_max_multiplier)
+    let mult = if next_streak == 0u32 || max_mult <= 1.0 {
+        1.0
+    } else {
+        1.0 + (max_mult - 1.0) * (next_streak.to_f64() / ACCEL_RAMP_NOTCHES.to_f64())
+    }
+    (mult, AxisAccelState { last_time_us: .Some(time_us), last_sign: sign, streak: next_streak })
 }
 
 priv fn ScrollEngine.record_fine_delta(mut e: ScrollEngine, horizontal: bool, time_us: u64) {
@@ -185,8 +254,10 @@ pub fn ScrollEngine.on_wheel(
                 e.swallowed_events += 1u64
                 if horizontal {
                     e.pending_h.push_back(delta)
+                    e.target_h_sum += delta.to_i64()
                 } else {
                     e.pending_v.push_back(delta)
+                    e.target_v_sum += delta.to_i64()
                 }
                 ACTION_SWALLOW_AND_TICK
             } else {
@@ -196,10 +267,24 @@ pub fn ScrollEngine.on_wheel(
         }
         .Smooth => {
             if capture {
-                let target = scaled_delta(delta, e.config.step_size)
+                let params = resolve_scroll_params(proc_name, e.config)
+                let prev_accel = if horizontal { e.accel_h } else { e.accel_v }
+                let accel_res = next_accel(prev_accel, delta, time_us, e.config)
+                let target = if e.config.accel_enabled {
+                    scaled_delta_with_multiplier(delta, params.step_size, accel_res.0)
+                } else {
+                    scaled_delta(delta, params.step_size)
+                }
                 if target == 0 {
                     e.passed_events += 1u64
                     return ACTION_PASS
+                }
+                if horizontal {
+                    e.accel_h = accel_res.1
+                    e.target_h_sum += target
+                } else {
+                    e.accel_v = accel_res.1
+                    e.target_v_sum += target
                 }
                 e.swallowed_events += 1u64
                 let axis = if horizontal { ScrollAxis.Horizontal } else { ScrollAxis.Vertical }
@@ -207,7 +292,8 @@ pub fn ScrollEngine.on_wheel(
                     axis,
                     time_us,
                     target,
-                    e.config.animation_us(),
+                    params.animation_us(),
+                    params.curve,
                     e.config.reverse_cancels,
                 )
                 ACTION_SWALLOW_AND_TICK
@@ -239,8 +325,8 @@ pub fn ScrollEngine.on_tick(mut e: ScrollEngine, now_us: u64) -> TickOutput {
             }
         }
         .Smooth => {
-            let v = e.queue.tick_vertical(now_us, e.config.curve)
-            let h = e.queue.tick_horizontal(now_us, e.config.curve)
+            let v = e.queue.tick_vertical(now_us)
+            let h = e.queue.tick_horizontal(now_us)
             e.emitted_v_sum += v.to_i64()
             e.emitted_h_sum += h.to_i64()
             let active = e.queue.is_active()

@@ -657,3 +657,38 @@ test "CLI live mode reports another instance already running and exits non-zero"
         assert std.sys.Stdio.Capture.stderr_text()?.contains("already running")
     }
 }
+
+test "CLI --motion-trace reports accelerated expected and emitted delta accurately and --dump-config preserves app_profiles" {
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture, std.sys.MemFs, FakeUnsupportedHook } {
+        seed_host_env()
+        let raw = "{\"step_size\":120,\"accel_enabled\":true,\"accel_max_multiplier\":2.5,\"accel_window_ms\":120,\"app_profiles\":{\"FastApp.EXE\":{\"step_size\":240,\"curve\":\"ExpoOut\"}}}"
+        std.sys.write_text("accel.json", raw)?
+
+        let trace_code = run_cli(["--config", "accel.json", "--motion-trace"])?
+        assert trace_code == 0u8
+        let trace_out = std.sys.Stdio.Capture.stdout_text()?
+        // Default burst is 3 notches 40ms apart: 120*1.00 + 120*1.25 + 120*1.50 = 450.
+        assert trace_out.contains("expected=450")
+        assert trace_out.contains("emitted=450")
+        assert trace_out.contains("drift=0")
+        assert trace_out.contains("conserved=true")
+    }
+
+    provide { std.sys.Env.Test, std.sys.Stdio.Capture, std.sys.MemFs, FakeUnsupportedHook } {
+        seed_host_env()
+        let raw = "{\"step_size\":120,\"accel_enabled\":true,\"accel_max_multiplier\":2.5,\"accel_window_ms\":120,\"app_profiles\":{\"FastApp.EXE\":{\"step_size\":240,\"curve\":\"ExpoOut\"}}}"
+        std.sys.write_text("accel.json", raw)?
+
+        let dump_code = run_cli(["--config", "accel.json", "--dump-config"])?
+        assert dump_code == 0u8
+        let decoded = Config.from_json(std.sys.Stdio.Capture.stdout_text()?.trim())?
+        assert decoded.accel_enabled
+        assert decoded.accel_max_multiplier == 2.5
+        assert decoded.accel_window_ms == 120u32
+        assert decoded.app_profiles.get_view_str("fastapp.exe") == .Some(AppProfile {
+            step_size: .Some(240),
+            animation_ms: .None,
+            curve: .Some(.ExpoOut),
+        })
+    }
+}

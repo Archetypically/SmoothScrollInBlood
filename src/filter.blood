@@ -128,3 +128,72 @@ pub fn classify_wheel(
     }
     .Capture
 }
+
+/// Pre-normalizes per-app override profile keys to ASCII-lowercased basenames (skipping empties)
+/// and clamps numeric fields inside each profile.
+pub fn normalize_app_profiles(raw: Map<str, AppProfile>) -> Map<str, AppProfile> {
+    let out = Map.new<str, AppProfile>()
+    let keys = raw.keys_view()
+    let vals = raw.values_view()
+    for i in 0..keys.len() {
+        let norm = normalize_process_name(keys[i])
+        if !norm.is_empty() {
+            out.insert(move norm, AppProfile.sanitized(vals[i]))
+        }
+    }
+    out
+}
+
+/// Resolved scrolling parameters for a single captured wheel event.
+@derive(Copy, Eq, Show)
+pub struct EffectiveScrollParams {
+    pub step_size: i32
+    pub animation_ms: u32
+    pub curve: EasingCurve
+}
+
+/// Returns the effective animation duration in microseconds clamped to safe bounds.
+pub fn EffectiveScrollParams.animation_us(p: EffectiveScrollParams) -> u64 {
+    let ms = std.num.clamp(p.animation_ms, MIN_ANIMATION_MS, MAX_ANIMATION_MS)
+    ms.to_u64() * 1000u64
+}
+
+/// Looks up a pre-normalized per-app override profile by the basename of `proc_name`,
+/// ignoring ASCII case, without heap allocation.
+pub fn find_app_profile(proc_name: [u8], profiles: Map<str, AppProfile>) -> Option<AppProfile> {
+    let len = proc_name.len()
+    let start = basename_start(proc_name)
+    if start >= len {
+        return .None
+    }
+    let keys = profiles.keys_view()
+    let vals = profiles.values_view()
+    for i in 0..keys.len() {
+        if std.bytes.eq_ignore_ascii_case(proc_name, start, len, keys[i]) {
+            return .Some(vals[i])
+        }
+    }
+    .None
+}
+
+/// Resolves per-app overrides on top of global `cfg` defaults without heap allocation.
+pub fn resolve_scroll_params(proc_name: [u8], cfg: Config) -> EffectiveScrollParams {
+    let profile = find_app_profile(proc_name, cfg.app_profiles)
+    let raw_step = match profile {
+        .Some(p) => p.step_size ?? cfg.step_size,
+        .None => cfg.step_size,
+    }
+    let raw_ms = match profile {
+        .Some(p) => p.animation_ms ?? cfg.animation_ms,
+        .None => cfg.animation_ms,
+    }
+    let curve = match profile {
+        .Some(p) => p.curve ?? cfg.curve,
+        .None => cfg.curve,
+    }
+    EffectiveScrollParams {
+        step_size: std.num.clamp(raw_step, MIN_STEP_SIZE, MAX_STEP_SIZE),
+        animation_ms: std.num.clamp(raw_ms, MIN_ANIMATION_MS, MAX_ANIMATION_MS),
+        curve,
+    }
+}

@@ -98,6 +98,9 @@ Example `config.json`:
   "pass_shift_wheel": false,
   "exclude_fullscreen": true,
   "reverse_cancels": true,
+  "accel_enabled": false,
+  "accel_max_multiplier": 2.5,
+  "accel_window_ms": 120,
   "excluded_apps": [
     "chrome.exe",
     "msedge.exe",
@@ -111,11 +114,12 @@ Example `config.json`:
     "cursor.exe",
     "zed.exe",
     "devenv.exe"
-  ]
+  ],
+  "app_profiles": {}
 }
 ```
 
-`tick_hz: 0` auto-detects the active monitor's refresh rate on Windows (falling back to `120` Hz when unavailable). Invalid or out-of-range numeric values are clamped (`step_size` 1..2400, `animation_ms` 16..1000, non-zero `tick_hz` 30..500, `fine_stream_window_ms` 0..2000; `0` disables burst hysteresis).
+`tick_hz: 0` auto-detects the active monitor's refresh rate on Windows (falling back to `120` Hz when unavailable). Invalid or out-of-range numeric values are clamped (`step_size` 1..2400, `animation_ms` 16..1000, non-zero `tick_hz` 30..500, `fine_stream_window_ms` 0..2000; `0` disables burst hysteresis, `accel_max_multiplier` 1.0..8.0, `accel_window_ms` 20..1000). Per-app `app_profiles` entries are keyed by process basename (case-insensitive) and may override any subset of `step_size`, `animation_ms`, and `curve`; omitted fields fall back to global values, and `excluded_apps` takes precedence over `app_profiles`.
 
 ## Repository Layout
 

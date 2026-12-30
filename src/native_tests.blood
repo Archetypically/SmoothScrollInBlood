@@ -610,3 +610,81 @@ test "C-to-Blood callback trampoline enforces per-axis fine-delta burst hysteres
         assert final_eng.emitted_h_sum == -120
     }
 }
+
+test "C-to-Blood callbacks apply per-app profiles and acceleration after live reload" {
+    provide { NativeHook } {
+        let eng = ScrollEngine.new(.Smooth, Config.default())
+        let .Ok(handle) = std.hot.try_box_new<ScrollEngine>(move eng) else {
+            assert false
+            return
+        }
+        defer { let _ = std.hot.try_box_drop<ScrollEngine>(handle) }
+
+        let ctx = HookContext {
+            state_handle: handle,
+            emit_vertical: 0,
+            emit_horizontal: 0,
+            log_events: 0u32,
+            tick_interval_us: Config.default().tick_interval_us(),
+        }
+        let err_buf: Vec<u8> = []
+        for _ in 0..256u64 {
+            err_buf.push(0u8)
+        }
+        let err_len = 0u32
+
+        let reload_json = "{\"step_size\":120,\"accel_enabled\":true,\"accel_max_multiplier\":2.5,\"accel_window_ms\":120,\"app_profiles\":{\"FastApp.EXE\":{\"step_size\":240,\"animation_ms\":80,\"curve\":\"ExpoOut\"}}}"
+        let rc = NativeHook.trigger_reload(
+            std.bytes.of_str(reload_json),
+            reload_callback,
+            mut ctx,
+            mut err_buf,
+            mut err_len,
+        )
+        assert rc == SSB_RELOAD_OK
+        assert err_len == 0u32
+
+        // FastApp@0ms -> 240 * 1.00 = 240; notepad@40ms -> 120 * 1.25 = 150; chrome@50ms -> passed.
+        let events: Vec<RawWheelEvent> = [
+            make_event(120, 0u32, 0u32, 0u64, 0u64),
+            make_event(120, 0u32, 0u32, 0u64, 40_000u64),
+            make_event(120, 0u32, 0u32, 0u64, 50_000u64),
+        ]
+        let procs = "C:\\Apps\\fastapp.exe\nnotepad.exe\nchrome.exe"
+        let ticks: Vec<u64> = []
+        for i in 1..=50u64 {
+            ticks.push(i * 8_000u64)
+        }
+        let actions: Vec<i32> = [0, 0, 0]
+        let v_sum = 0
+        let h_sum = 0
+
+        let active = NativeHook.run_scripted(
+            events,
+            std.bytes.of_str(procs),
+            ticks,
+            wheel_callback,
+            tick_callback,
+            mut ctx,
+            mut actions,
+            mut v_sum,
+            mut h_sum,
+        )
+        assert active > 0
+        assert actions[0] == ACTION_SWALLOW_AND_TICK
+        assert actions[1] == ACTION_SWALLOW_AND_TICK
+        assert actions[2] == ACTION_PASS
+        assert v_sum == 390
+        assert h_sum == 0
+
+        let .Some(final_eng) = std.hot.try_box_into_inner<ScrollEngine>(handle) else {
+            assert false
+            return
+        }
+        assert final_eng.config.accel_enabled
+        assert final_eng.target_v_sum == 390
+        assert final_eng.emitted_v_sum == 390
+        assert final_eng.passed_events == 1u64
+        assert final_eng.swallowed_events == 2u64
+    }
+}

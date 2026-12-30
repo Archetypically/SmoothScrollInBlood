@@ -281,7 +281,6 @@ pub fn simulate_motion_trace_with_burst(
     let last_event_us = burst_vec[burst_vec.len() - 1u64].time_us
     let max_frames = ((last_event_us + cfg.animation_us() + tick_us * 4u64) / tick_us) + 16u64
     let next_event = 0u64
-    let expected_units = 0i64
     let cumulative = 0i64
     let had_swallowed = false
     let settle_time_us = 0u64
@@ -296,12 +295,6 @@ pub fn simulate_motion_trace_with_burst(
             input_delta += ev.delta
             if action == ACTION_SWALLOW || action == ACTION_SWALLOW_AND_TICK {
                 had_swallowed = true
-                let add_expected = match mode {
-                    .Smooth => scaled_delta(ev.delta, cfg.step_size),
-                    .Reemit => ev.delta.to_i64(),
-                    .Observe => 0i64,
-                }
-                expected_units += add_expected
             }
             next_event += 1u64
         }
@@ -343,7 +336,7 @@ pub fn simulate_motion_trace_with_burst(
         frames,
         swallowed_events: eng.swallowed_events,
         passed_events: eng.passed_events,
-        expected_units,
+        expected_units: eng.target_v_sum,
         emitted_units: eng.emitted_v_sum,
         settle_time_us,
     }

@@ -16,12 +16,57 @@ pub const MAX_TICK_HZ: u32 = 500
 pub const MIN_FINE_STREAM_WINDOW_MS: u32 = 0
 pub const MAX_FINE_STREAM_WINDOW_MS: u32 = 2000
 
+pub const DEFAULT_ACCEL_MAX_MULTIPLIER: f64 = 2.5
+pub const MIN_ACCEL_MULTIPLIER: f64 = 1.0
+pub const MAX_ACCEL_MULTIPLIER: f64 = 8.0
+pub const DEFAULT_ACCEL_WINDOW_MS: u32 = 120
+pub const MIN_ACCEL_WINDOW_MS: u32 = 20
+pub const MAX_ACCEL_WINDOW_MS: u32 = 1000
+
+/// Clamps an acceleration multiplier into safe finite bounds, replacing `NaN` with the default.
+pub fn sanitize_accel_multiplier(val: f64) -> f64 {
+    if std.f64.is_nan(val) {
+        DEFAULT_ACCEL_MAX_MULTIPLIER
+    } else {
+        std.f64.clamp(val, MIN_ACCEL_MULTIPLIER, MAX_ACCEL_MULTIPLIER)
+    }
+}
+
 /// Supported easing curves for scroll animations.
 @derive(Copy, Eq, Show, std.Json)
 pub enum EasingCurve {
     CubicOut,
     QuintOut,
     ExpoOut,
+}
+
+/// Optional per-application scrolling overrides keyed by normalized process basename.
+/// Omitted (`None`) fields fall back to global `Config` values.
+@derive(Copy, Eq, Show, std.Json)
+pub struct AppProfile {
+    @std.Json(omit_empty)
+    pub step_size: Option<i32> = .None
+    @std.Json(omit_empty)
+    pub animation_ms: Option<u32> = .None
+    @std.Json(omit_empty)
+    pub curve: Option<EasingCurve> = .None
+}
+
+/// Clamps present override fields in an `AppProfile` to safe ranges.
+pub fn AppProfile.sanitized(p: AppProfile) -> AppProfile {
+    let step_size: Option<i32> = match p.step_size {
+        .Some(s) => .Some(std.num.clamp(s, MIN_STEP_SIZE, MAX_STEP_SIZE)),
+        .None => .None,
+    }
+    let animation_ms: Option<u32> = match p.animation_ms {
+        .Some(ms) => .Some(std.num.clamp(ms, MIN_ANIMATION_MS, MAX_ANIMATION_MS)),
+        .None => .None,
+    }
+    AppProfile {
+        step_size,
+        animation_ms,
+        curve: p.curve,
+    }
 }
 
 /// User-tunable scrolling behavior loaded from JSON without recompiling.
@@ -38,7 +83,11 @@ pub struct Config {
     pub pass_shift_wheel: bool = false
     pub exclude_fullscreen: bool = true
     pub reverse_cancels: bool = true
+    pub accel_enabled: bool = false
+    pub accel_max_multiplier: f64 = DEFAULT_ACCEL_MAX_MULTIPLIER
+    pub accel_window_ms: u32 = DEFAULT_ACCEL_WINDOW_MS
     pub excluded_apps: Vec<str> = []
+    pub app_profiles: Map<str, AppProfile>
 }
 
 /// Default app exclusions for browsers and editors that already scroll smoothly.
@@ -73,12 +122,16 @@ pub fn Config.default() -> Config {
         pass_shift_wheel: false,
         exclude_fullscreen: true,
         reverse_cancels: true,
+        accel_enabled: false,
+        accel_max_multiplier: DEFAULT_ACCEL_MAX_MULTIPLIER,
+        accel_window_ms: DEFAULT_ACCEL_WINDOW_MS,
         excluded_apps: default_excluded_apps(),
+        app_profiles: Map.new<str, AppProfile>(),
     }
 }
 
 /// Clamps numeric fields into safe ranges (preserving `tick_hz: 0` for auto-detect)
-/// and pre-normalizes `excluded_apps`.
+/// and pre-normalizes `excluded_apps` and `app_profiles`.
 pub fn Config.sanitized(c: Config) -> Config {
     let tick_hz = if c.tick_hz == AUTO_TICK_HZ {
         AUTO_TICK_HZ
@@ -97,7 +150,11 @@ pub fn Config.sanitized(c: Config) -> Config {
         pass_shift_wheel: c.pass_shift_wheel,
         exclude_fullscreen: c.exclude_fullscreen,
         reverse_cancels: c.reverse_cancels,
+        accel_enabled: c.accel_enabled,
+        accel_max_multiplier: sanitize_accel_multiplier(c.accel_max_multiplier),
+        accel_window_ms: std.num.clamp(c.accel_window_ms, MIN_ACCEL_WINDOW_MS, MAX_ACCEL_WINDOW_MS),
         excluded_apps: normalize_excluded_apps(c.excluded_apps),
+        app_profiles: normalize_app_profiles(c.app_profiles),
     }
 }
 
@@ -139,6 +196,12 @@ pub fn Config.fine_stream_window_us(c: Config) -> u64 {
     ms.to_u64() * 1000u64
 }
 
+/// Returns the rapid-flick acceleration window in microseconds.
+pub fn Config.accel_window_us(c: Config) -> u64 {
+    let ms = std.num.clamp(c.accel_window_ms, MIN_ACCEL_WINDOW_MS, MAX_ACCEL_WINDOW_MS)
+    ms.to_u64() * 1000u64
+}
+
 @derive(std.Json)
 priv struct ConfigWire {
     step_size: i32 = DEFAULT_STEP_SIZE
@@ -152,29 +215,58 @@ priv struct ConfigWire {
     pass_shift_wheel: bool = false
     exclude_fullscreen: bool = true
     reverse_cancels: bool = true
+    accel_enabled: bool = false
+    accel_max_multiplier: f64 = DEFAULT_ACCEL_MAX_MULTIPLIER
+    accel_window_ms: u32 = DEFAULT_ACCEL_WINDOW_MS
     excluded_apps: Option<Vec<str>> = .None
+    app_profiles: Option<Map<str, AppProfile>> = .None
 }
 
-/// Decodes JSON text into a sanitized `Config`, preserving default exclusions when omitted.
+/// Decodes JSON text into a sanitized `Config`, preserving default exclusions and empty profiles when omitted.
 pub fn Config.from_json(text: str) -> Config fails { std.json.Bad } {
-    let w = std.json.decode<ConfigWire>(text)?
-    let excluded = match w.excluded_apps {
+    let ConfigWire {
+        step_size,
+        animation_ms,
+        tick_hz,
+        curve,
+        smooth_horizontal,
+        pass_fine_deltas,
+        fine_stream_window_ms,
+        pass_ctrl_wheel,
+        pass_shift_wheel,
+        exclude_fullscreen,
+        reverse_cancels,
+        accel_enabled,
+        accel_max_multiplier,
+        accel_window_ms,
+        excluded_apps,
+        app_profiles,
+    } = std.json.decode<ConfigWire>(text)?
+    let excluded = match excluded_apps {
         .Some(list) => list,
         .None => default_excluded_apps(),
     }
+    let profiles = match app_profiles {
+        .Some(map) => map,
+        .None => Map.new<str, AppProfile>(),
+    }
     Config.sanitized(Config {
-        step_size: w.step_size,
-        animation_ms: w.animation_ms,
-        tick_hz: w.tick_hz,
-        curve: w.curve,
-        smooth_horizontal: w.smooth_horizontal,
-        pass_fine_deltas: w.pass_fine_deltas,
-        fine_stream_window_ms: w.fine_stream_window_ms,
-        pass_ctrl_wheel: w.pass_ctrl_wheel,
-        pass_shift_wheel: w.pass_shift_wheel,
-        exclude_fullscreen: w.exclude_fullscreen,
-        reverse_cancels: w.reverse_cancels,
+        step_size,
+        animation_ms,
+        tick_hz,
+        curve,
+        smooth_horizontal,
+        pass_fine_deltas,
+        fine_stream_window_ms,
+        pass_ctrl_wheel,
+        pass_shift_wheel,
+        exclude_fullscreen,
+        reverse_cancels,
+        accel_enabled,
+        accel_max_multiplier,
+        accel_window_ms,
         excluded_apps: excluded,
+        app_profiles: profiles,
     })
 }
 
