@@ -474,3 +474,75 @@ test "C-to-Blood callback trampoline respects exclude_fullscreen for FLAG_FULLSC
         assert h_sum2 == 0
     }
 }
+
+test "NativeHook.refresh_hz returns 0 on unsupported stub and resolves within bounds" {
+    provide { NativeHook } {
+        let hz = NativeHook.refresh_hz()
+        if NativeHook.is_supported() == 0u32 {
+            assert hz == 0u32
+        }
+        let resolved = Config { tick_hz: AUTO_TICK_HZ, ..Config.default() }.resolved_tick_hz(hz)
+        assert resolved >= MIN_TICK_HZ && resolved <= MAX_TICK_HZ
+        if hz == 0u32 {
+            assert resolved == DEFAULT_TICK_HZ
+        }
+    }
+}
+
+test "C-to-Blood reload_callback preserves detected_refresh_hz when reloading tick_hz 0" {
+    provide { NativeHook } {
+        let eng = ScrollEngine.new(.Smooth, Config.default())
+        eng.set_detected_refresh_hz(144u32)
+        let initial_tick_us = eng.effective_tick_interval_us()
+        assert initial_tick_us == 6_944u32
+
+        let .Ok(handle) = std.hot.try_box_new<ScrollEngine>(move eng) else {
+            assert false
+            return
+        }
+        defer { let _ = std.hot.try_box_drop<ScrollEngine>(handle) }
+
+        let ctx = HookContext {
+            state_handle: handle,
+            emit_vertical: 0,
+            emit_horizontal: 0,
+            log_events: 0u32,
+            tick_interval_us: initial_tick_us,
+        }
+        let err_buf: Vec<u8> = []
+        for _ in 0..128u64 {
+            err_buf.push(0u8)
+        }
+        let err_len = 0u32
+
+        let rc_auto1 = NativeHook.trigger_reload(
+            std.bytes.of_str("{\"tick_hz\":0}"),
+            reload_callback,
+            mut ctx,
+            mut err_buf,
+            mut err_len,
+        )
+        assert rc_auto1 == SSB_RELOAD_OK
+        assert ctx.tick_interval_us == 6_944u32
+
+        let rc_override = NativeHook.trigger_reload(
+            std.bytes.of_str("{\"tick_hz\":100}"),
+            reload_callback,
+            mut ctx,
+            mut err_buf,
+            mut err_len,
+        )
+        assert rc_override == SSB_RELOAD_OK
+        assert ctx.tick_interval_us == 10_000u32
+
+        let rc_auto2 = NativeHook.trigger_reload(
+            std.bytes.of_str("{\"tick_hz\":0}"),
+            reload_callback,
+            mut ctx,
+            mut err_buf,
+            mut err_len,
+        )
+        assert rc_auto2 == SSB_RELOAD_OK
+        assert ctx.tick_interval_us == 6_944u32
+    }
+}

@@ -14,6 +14,7 @@
 
 #include <windows.h>
 #include <shellapi.h>
+#include <dwmapi.h>
 #include <limits.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -313,6 +314,80 @@ static void ssb_arm_timer(HANDLE timer, uint32_t interval_us) {
 
 uint32_t ssb_is_supported(void) {
     return 1u;
+}
+
+static uint32_t ssb_round_hz_ratio(uint32_t num, uint32_t den) {
+    if (num == 0u || den == 0u) {
+        return 0u;
+    }
+    uint64_t rounded = ((uint64_t)num + ((uint64_t)den / UINT64_C(2))) / (uint64_t)den;
+    if (rounded > (uint64_t)UINT32_MAX) {
+        return UINT32_MAX;
+    }
+    return (uint32_t)rounded;
+}
+
+static uint32_t ssb_select_refresh_hz(uint32_t disp_hz, uint32_t dwm_hz) {
+    /* Windows uses 0 and 1 to mean "hardware default" in DEVMODEW.dmDisplayFrequency. */
+    if (disp_hz <= 1u) {
+        return dwm_hz > 1u ? dwm_hz : 0u;
+    }
+    if (dwm_hz <= 1u) {
+        return disp_hz;
+    }
+    /* Prefer rounded DWM rate when EnumDisplaySettingsW truncates NTSC rates (e.g. 59.94 -> 59). */
+    if (dwm_hz == disp_hz + 1u) {
+        return dwm_hz;
+    }
+    return disp_hz;
+}
+
+static uint32_t ssb_query_display_refresh_hz(void) {
+    POINT pt = { 0, 0 };
+    (void)GetCursorPos(&pt);
+    HMONITOR mon = MonitorFromPoint(pt, MONITOR_DEFAULTTOPRIMARY);
+    if (mon != NULL) {
+        MONITORINFOEXW mi;
+        memset(&mi, 0, sizeof(mi));
+        mi.cbSize = (DWORD)sizeof(mi);
+        if (GetMonitorInfoW(mon, (LPMONITORINFO)&mi)) {
+            DEVMODEW dm;
+            memset(&dm, 0, sizeof(dm));
+            dm.dmSize = (WORD)sizeof(dm);
+            if (EnumDisplaySettingsW(mi.szDevice, ENUM_CURRENT_SETTINGS, &dm)
+                && (dm.dmFields & DM_DISPLAYFREQUENCY) != 0u
+                && dm.dmDisplayFrequency > 1u) {
+                return (uint32_t)dm.dmDisplayFrequency;
+            }
+        }
+    }
+
+    DEVMODEW dm;
+    memset(&dm, 0, sizeof(dm));
+    dm.dmSize = (WORD)sizeof(dm);
+    if (EnumDisplaySettingsW(NULL, ENUM_CURRENT_SETTINGS, &dm)
+        && (dm.dmFields & DM_DISPLAYFREQUENCY) != 0u
+        && dm.dmDisplayFrequency > 1u) {
+        return (uint32_t)dm.dmDisplayFrequency;
+    }
+    return 0u;
+}
+
+static uint32_t ssb_query_dwm_refresh_hz(void) {
+    DWM_TIMING_INFO timing;
+    memset(&timing, 0, sizeof(timing));
+    timing.cbSize = (UINT)sizeof(timing);
+    if (SUCCEEDED(DwmGetCompositionTimingInfo(NULL, &timing))) {
+        uint32_t hz = ssb_round_hz_ratio(timing.rateRefresh.uiNumerator, timing.rateRefresh.uiDenominator);
+        if (hz > 1u) {
+            return hz;
+        }
+    }
+    return 0u;
+}
+
+uint32_t ssb_refresh_hz(void) {
+    return ssb_select_refresh_hz(ssb_query_display_refresh_hz(), ssb_query_dwm_refresh_hz());
 }
 
 void ssb_hook_stop(void) {

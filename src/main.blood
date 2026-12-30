@@ -357,7 +357,7 @@ pub fn simulate_motion_trace(mode: SpikeMode, config: Config) -> MotionTraceRepo
 /// Formats a `MotionTraceReport` into deterministic ASCII table output with conservation summary.
 pub fn format_motion_trace(report: MotionTraceReport) -> str {
     let out = ""
-    out.push("motion-trace: mode=${mode_name(report.mode)} curve=${curve_name(report.config.curve)} step_size=${report.config.step_size} animation_ms=${report.config.animation_ms} tick_hz=${report.config.tick_hz} tick_us=${report.tick_interval_us}\n")
+    out.push("motion-trace: mode=${mode_name(report.mode)} curve=${curve_name(report.config.curve)} step_size=${report.config.step_size} animation_ms=${report.config.animation_ms} tick_hz=${report.config.resolved_tick_hz(0u32)} tick_us=${report.tick_interval_us}\n")
     out.push("script: ${report.burst.len()} notches (")
     for i in 0..report.burst.len() {
         if i > 0u64 {

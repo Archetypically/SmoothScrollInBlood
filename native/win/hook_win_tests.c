@@ -1133,6 +1133,39 @@ static void test_fullscreen_notification_state_cache_and_mouse_proc(void) {
     CHECK(live_flag == 0u || live_flag == SSB_FLAG_FULLSCREEN);
 }
 
+static void test_refresh_hz_detection(void) {
+    CHECK(ssb_round_hz_ratio(0u, 1000u) == 0u);
+    CHECK(ssb_round_hz_ratio(60000u, 0u) == 0u);
+    CHECK(ssb_round_hz_ratio(60000u, 1001u) == 60u);
+    CHECK(ssb_round_hz_ratio(120000u, 1001u) == 120u);
+    CHECK(ssb_round_hz_ratio(143998u, 1000u) == 144u);
+    CHECK(ssb_round_hz_ratio(239760u, 1000u) == 240u);
+    CHECK(ssb_round_hz_ratio(60u, 1u) == 60u);
+    CHECK(ssb_round_hz_ratio(UINT32_MAX, 1u) == UINT32_MAX);
+
+    /* Invalid 0/1 hardware-default values fall back cleanly. */
+    CHECK(ssb_select_refresh_hz(0u, 0u) == 0u);
+    CHECK(ssb_select_refresh_hz(1u, 1u) == 0u);
+    CHECK(ssb_select_refresh_hz(0u, 144u) == 144u);
+    CHECK(ssb_select_refresh_hz(1u, 240u) == 240u);
+    CHECK(ssb_select_refresh_hz(120u, 0u) == 120u);
+    CHECK(ssb_select_refresh_hz(120u, 1u) == 120u);
+
+    /* NTSC +1 rounding correction prefers exact DWM rate. */
+    CHECK(ssb_select_refresh_hz(59u, 60u) == 60u);
+    CHECK(ssb_select_refresh_hz(119u, 120u) == 120u);
+    CHECK(ssb_select_refresh_hz(143u, 144u) == 144u);
+    CHECK(ssb_select_refresh_hz(239u, 240u) == 240u);
+
+    /* Mixed-Hz multi-monitor setups prefer active monitor rate from EnumDisplaySettingsW. */
+    CHECK(ssb_select_refresh_hz(144u, 60u) == 144u);
+    CHECK(ssb_select_refresh_hz(60u, 240u) == 60u);
+    CHECK(ssb_select_refresh_hz(120u, 120u) == 120u);
+
+    uint32_t live_hz = ssb_refresh_hz();
+    CHECK_MSG(live_hz == 0u || live_hz > 1u, "live_hz=%" PRIu32, live_hz);
+}
+
 int main(void) {
     test_now_us_monotonic_and_non_overflow();
     test_proc_cache_hit_ttl_and_eviction();
@@ -1143,11 +1176,12 @@ int main(void) {
     test_config_watcher_live_reload();
     test_single_instance_mutex_guard();
     test_fullscreen_notification_state_cache_and_mouse_proc();
+    test_refresh_hz_detection();
 
     if (g_failures != 0) {
         fprintf(stderr, "hook_win_tests: %d failure(s)\n", g_failures);
         return 1;
     }
-    fprintf(stdout, "hook_win_tests: all 9 suites passed\n");
+    fprintf(stdout, "hook_win_tests: all 10 suites passed\n");
     return 0;
 }

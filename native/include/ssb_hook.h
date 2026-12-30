@@ -91,6 +91,8 @@ typedef int32_t (*ssb_reload_cb_t)(
 
 uint32_t ssb_is_supported(void);
 
+uint32_t ssb_refresh_hz(void);
+
 int32_t ssb_hook_run(
     ssb_wheel_cb_t on_wheel,
     ssb_tick_cb_t on_tick,

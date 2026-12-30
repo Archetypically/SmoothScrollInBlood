@@ -5,6 +5,10 @@ uint32_t ssb_is_supported(void) {
     return 0u;
 }
 
+uint32_t ssb_refresh_hz(void) {
+    return 0u;
+}
+
 int32_t ssb_hook_run(
     ssb_wheel_cb_t on_wheel,
     ssb_tick_cb_t on_tick,

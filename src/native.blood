@@ -43,6 +43,7 @@ pub const SSB_RELOAD_ERR_STATE: i32 = 3
 /// Native hook service backed by `native/win/hook_win.c` on Windows and `hook_stub.c` elsewhere.
 pub extern service NativeHook {
     fn is_supported() -> u32 = "ssb_is_supported"
+    fn refresh_hz() -> u32 = "ssb_refresh_hz"
     fn run_hook(
         on_wheel: fn(RawWheelEvent, [u8], mut HookContext) -> i32,
         on_tick: fn(u64, mut HookContext) -> i32,
@@ -131,7 +132,7 @@ pub fn reload_callback(
     let updated = std.hot.try_with_box_mut<ScrollEngine, Option<u32>>(ctx.state_handle) { mut eng =>
         try {
             eng.reload_config_json(text)?
-            .Some(eng.config.tick_interval_us())
+            .Some(eng.effective_tick_interval_us())
         } catch {
             e => {
                 err_msg = e.format()
@@ -161,8 +162,11 @@ pub fn run_live_hook(
     config_path: Option<str>,
     log_events: bool,
 ) -> i32 needs { NativeHook } {
-    let tick_us = engine.config.tick_interval_us()
-    let handle = match std.hot.try_box_new<ScrollEngine>(move engine) {
+    let eng = move engine
+    let detected_hz = NativeHook.refresh_hz()
+    eng.set_detected_refresh_hz(detected_hz)
+    let tick_us = eng.effective_tick_interval_us()
+    let handle = match std.hot.try_box_new<ScrollEngine>(move eng) {
         .Ok(h) => h,
         .Err(_) => { return SSB_ERR_HOOK }
     }

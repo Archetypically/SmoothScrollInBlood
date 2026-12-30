@@ -54,7 +54,7 @@ tasks:
         -DWIN32_LEAN_AND_MEAN -DNOMINMAX -DUNICODE -D_UNICODE
         -Inative/include -Inative/win
         native/win/hook_win_tests.c
-        -fuse-ld=lld -luser32 -lkernel32 -lshell32
+        -fuse-ld=lld -luser32 -lkernel32 -lshell32 -ldwmapi
         -o build/hook_win_tests.exe
       - ./build/hook_win_tests.exe
 
