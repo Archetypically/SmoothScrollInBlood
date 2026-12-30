@@ -2,6 +2,9 @@ version: '3'
 
 vars:
   BIN: build/smoothscroll{{exeExt}}
+  CLI_BIN: '{{if eq OS "windows"}}build/smoothscroll.com{{else}}build/smoothscroll{{end}}'
+  COM_BIN: build/smoothscroll.com
+  INSTALLER_BIN: build/SmoothScrollInBlood-Setup.exe
   WIN_IR_DIR: build/win-ir
 
 tasks:
@@ -21,7 +24,7 @@ tasks:
     desc: Show Windows toolchain installation instructions
     platforms: [windows]
     cmds:
-      - echo "Install Blood 0.0.26 (blood-0.0.26-windows-x86_64.zip), Task v3.55.0, LLVM (clang + lld-link), and VS Build Tools. See README.md."
+      - echo "Install Blood 0.0.26 (blood-0.0.26-windows-x86_64.zip), Task v3.55.0, LLVM (clang + lld-link + llvm-rc), and VS Build Tools. See README.md."
 
   check:
     desc: Typecheck and effect-check with Blood
@@ -44,7 +47,7 @@ tasks:
       - blood test --show-output
 
   test:win-native:
-    desc: Compile and run headless Win32 C unit tests for hook_win.c and tray_win.c (Windows)
+    desc: Compile and run headless Win32 C unit tests for hook, tray, CLI shim, and installer (Windows)
     platforms: [windows]
     cmds:
       - mkdir -p build
@@ -66,18 +69,78 @@ tasks:
         -fuse-ld=lld -luser32 -lkernel32 -lshell32 -ladvapi32
         -o build/tray_win_tests.exe
       - ./build/tray_win_tests.exe
+      - >-
+        "${BLOOD_CC:-clang}"
+        -std=c11 -O2 -Wall -Wextra -Werror
+        -DWIN32_LEAN_AND_MEAN -DNOMINMAX -DUNICODE -D_UNICODE
+        -Inative/win
+        native/win/cli_shim_win_tests.c
+        -fuse-ld=lld -lkernel32
+        -o build/cli_shim_win_tests.exe
+      - ./build/cli_shim_win_tests.exe
+      - >-
+        "${BLOOD_CC:-clang}"
+        -std=c11 -O2 -Wall -Wextra -Werror
+        -DWIN32_LEAN_AND_MEAN -DNOMINMAX -DUNICODE -D_UNICODE
+        -Inative/win
+        native/win/installer_win_tests.c
+        -fuse-ld=lld -lkernel32
+        -o build/installer_win_tests.exe
+      - ./build/installer_win_tests.exe
+
+  build:com:
+    desc: Build Windows .com console CLI shim alongside smoothscroll.exe (Windows)
+    platforms: [windows]
+    cmds:
+      - mkdir -p build
+      - >-
+        "${BLOOD_CC:-clang}"
+        -std=c11 -O2 -Wall -Wextra -Werror
+        -DWIN32_LEAN_AND_MEAN -DNOMINMAX -DUNICODE -D_UNICODE
+        -municode
+        native/win/cli_shim_win.c
+        -fuse-ld=lld -Wl,/SUBSYSTEM:CONSOLE -lkernel32
+        -o {{.COM_BIN}}
+
+  build:com-if-windows:
+    internal: true
+    platforms: [windows]
+    cmds:
+      - task: build:com
 
   build:
-    desc: Build release binary
+    desc: Build release binary (plus smoothscroll.com shim on Windows)
     cmds:
       - mkdir -p build
       - blood build smoothscroll.main -o {{.BIN}}
+      - task: build:com-if-windows
 
   build:dev:
-    desc: Build dev binary
+    desc: Build dev binary (plus smoothscroll.com shim on Windows)
     cmds:
       - mkdir -p build
       - blood build --dev smoothscroll.main -o {{.BIN}}
+      - task: build:com-if-windows
+
+  build:installer:
+    desc: Build single-file native Windows installer SmoothScrollInBlood-Setup.exe (Windows)
+    platforms: [windows]
+    deps: [build]
+    cmds:
+      - >-
+        "${BLOOD_RC:-llvm-rc}"
+        /I native/win /I assets/icon /I build
+        /FO build/installer.res
+        native/win/installer.rc
+      - >-
+        "${BLOOD_CC:-clang}"
+        -std=c11 -O2 -Wall -Wextra -Werror
+        -DWIN32_LEAN_AND_MEAN -DNOMINMAX -DUNICODE -D_UNICODE
+        -municode
+        native/win/installer_win.c build/installer.res
+        -fuse-ld=lld -Wl,/SUBSYSTEM:WINDOWS
+        -luser32 -lkernel32 -lgdi32 -lshell32 -lole32 -luuid -ladvapi32 -ldwmapi
+        -o {{.INSTALLER_BIN}}
 
   emit-win-ir:
     desc: Emit Windows x64 LLVM IR (x86_64-pc-windows-msvc)
@@ -89,49 +152,74 @@ tasks:
     desc: Smoke-test CLI flags (--version, --help, --dump-config, --motion-trace)
     deps: [build]
     cmds:
-      - ./{{.BIN}} --version
-      - ./{{.BIN}} --help >/dev/null
-      - ./{{.BIN}} --dump-config >/dev/null
-      - ./{{.BIN}} --motion-trace >/dev/null
+      - ./{{.CLI_BIN}} --version | grep -q "smoothscroll "
+      - ./{{.CLI_BIN}} --help | grep -q "smoothscroll"
+      - ./{{.CLI_BIN}} --dump-config | grep -q "step_size"
+      - ./{{.CLI_BIN}} --motion-trace | grep -q "conserved=true"
+
+  smoke:installer:
+    desc: End-to-end silent install and uninstall smoke test (Windows)
+    platforms: [windows]
+    deps: [build:installer]
+    cmds:
+      - |
+        set -euo pipefail
+        smoke_dir="$(pwd)/build/installer-smoke-dir"
+        rm -rf "$smoke_dir"
+        if command -v cygpath >/dev/null 2>&1; then
+          win_dir="$(cygpath -w "$smoke_dir")"
+        else
+          win_dir="$smoke_dir"
+        fi
+        ./{{.INSTALLER_BIN}} --silent --no-launch --no-autostart --no-path --dir "$win_dir"
+        test -f "$smoke_dir/smoothscroll.exe"
+        test -f "$smoke_dir/smoothscroll.com"
+        test -f "$smoke_dir/SmoothScrollInBlood-Uninstall.exe"
+        "$smoke_dir/smoothscroll.com" --version | grep -q "smoothscroll "
+        ./{{.INSTALLER_BIN}} --uninstall --silent --dir "$win_dir"
+        test ! -f "$smoke_dir/smoothscroll.exe"
+        test ! -f "$smoke_dir/smoothscroll.com"
+        rm -rf "$smoke_dir"
 
   motion-trace:
     desc: Run deterministic offline scroll motion trace simulator
     deps: [build]
     cmds:
-      - ./{{.BIN}} --motion-trace {{.CLI_ARGS}}
+      - ./{{.CLI_BIN}} --motion-trace {{.CLI_ARGS}}
 
   run:
     desc: Build and run SmoothScrollInBlood (pass args after --)
     deps: [build]
     cmds:
-      - ./{{.BIN}} {{.CLI_ARGS}}
+      - ./{{.CLI_BIN}} {{.CLI_ARGS}}
 
   spike:1:
     desc: "Spike 1 (Windows): hook mouse wheel, log deltas, pass everything through"
     deps: [build]
     cmds:
-      - ./{{.BIN}} --mode observe {{.CLI_ARGS}}
+      - ./{{.CLI_BIN}} --mode observe {{.CLI_ARGS}}
 
   spike:2:
     desc: "Spike 2 (Windows): swallow coarse notches and re-emit unchanged"
     deps: [build]
     cmds:
-      - ./{{.BIN}} --mode reemit {{.CLI_ARGS}}
+      - ./{{.CLI_BIN}} --mode reemit {{.CLI_ARGS}}
 
   spike:3:
     desc: "Spike 3 (Windows): smooth scrolling with easing queue"
     deps: [build]
     cmds:
-      - ./{{.BIN}} --mode smooth {{.CLI_ARGS}}
+      - ./{{.CLI_BIN}} --mode smooth {{.CLI_ARGS}}
 
   verify:
-    desc: Run check, lint, test, win-native (Windows), build, smoke checks, and Windows x64 IR emit (non-Windows)
+    desc: Run check, lint, test, win-native (Windows), build, smoke checks, installer (Windows), and Windows x64 IR emit (non-Windows)
     cmds:
       - task: check
       - task: lint
       - task: test
       - task: test:win-native
       - task: smoke
+      - task: smoke:installer
       - task: emit-win-ir-if-non-windows
 
   emit-win-ir-if-non-windows:

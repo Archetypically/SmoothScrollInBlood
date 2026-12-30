@@ -7,6 +7,7 @@ Package {
     src: "src"
     caps: [.Fs, .Env, .Stdio, .Clock, .Scheduler]
     windows: Windows {
+        icon: "assets/icon/smoothscroll.ico"
         product: "SmoothScrollInBlood"
         description: "Smooth mouse-wheel scrolling utility for Windows"
         company: "SmoothScrollInBlood"
@@ -44,6 +45,7 @@ Package {
                 "-D_UNICODE"
             ]
             libs: ["user32", "kernel32", "shell32", "dwmapi", "advapi32"]
+            ld_flags: ["-Wl,/SUBSYSTEM:WINDOWS"]
         }
     }
 }

@@ -388,6 +388,24 @@ pub fn format_motion_trace(report: MotionTraceReport) -> str {
     out
 }
 
+priv fn write_out_best_effort(msg: str) -> bool needs { std.sys.Stdio } {
+    try {
+        std.sys.Stdio.write_out(msg)?
+        true
+    } catch {
+        std.sys.IoError { .. } => false
+    }
+}
+
+priv fn write_err_best_effort(msg: str) -> bool needs { std.sys.Stdio } {
+    try {
+        std.sys.Stdio.write_err_bytes(msg)?
+        true
+    } catch {
+        std.sys.IoError { .. } => false
+    }
+}
+
 /// Executes the CLI command with injectable `Env`, `Stdio`, `Fs`, and `HookBackend` services.
 pub fn run_cli(raw_args: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, HookBackend } fails { std.sys.IoError } {
     let args = try {
@@ -450,7 +468,7 @@ pub fn run_cli(raw_args: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Stdio, std
 
     if loaded.initialized {
         if loaded.path is .Some(cfg_path) {
-            std.sys.Stdio.write_out("smoothscroll: created default config at $cfg_path\n")?
+            let _ = write_out_best_effort("smoothscroll: created default config at $cfg_path\n")
         }
     }
 
@@ -460,18 +478,18 @@ pub fn run_cli(raw_args: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Stdio, std
     }
     let log_events = mode is .Observe | .Reemit
     if engine.is_paused() {
-        std.sys.Stdio.write_out("smoothscroll: starting mode=${args.mode} (paused; Ctrl+C to stop)\n")?
+        let _ = write_out_best_effort("smoothscroll: starting mode=${args.mode} (paused; Ctrl+C to stop)\n")
     } else {
-        std.sys.Stdio.write_out("smoothscroll: starting mode=${args.mode} (Ctrl+C to stop)\n")?
+        let _ = write_out_best_effort("smoothscroll: starting mode=${args.mode} (Ctrl+C to stop)\n")
     }
     let rc = HookBackend.run(move engine, loaded.path, log_events, !args.no_tray)
     if rc == SSB_OK {
         0u8
     } else if rc == SSB_ERR_ALREADY_RUNNING {
-        std.sys.Stdio.write_err_bytes("smoothscroll: another instance is already running\n")?
+        let _ = write_err_best_effort("smoothscroll: another instance is already running\n")
         1u8
     } else {
-        std.sys.Stdio.write_err_bytes("smoothscroll: hook exited with code $rc\n")?
+        let _ = write_err_best_effort("smoothscroll: hook exited with code $rc\n")
         1u8
     }
 }
