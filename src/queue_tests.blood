@@ -1,6 +1,6 @@
 namespace smoothscroll
 
-priv fn drain_axis(mut q: AxisQueue, start_us: u64, step_us: u64, curve: EasingCurve, max_steps: u64) -> i64 {
+priv fn drain_axis(mut q: AxisQueue, start_us: u64, step_us: u64, max_steps: u64) -> i64 {
     let total = 0i64
     let now = start_us
     for _ in 0..max_steps {
@@ -8,25 +8,25 @@ priv fn drain_axis(mut q: AxisQueue, start_us: u64, step_us: u64, curve: EasingC
             break
         }
         now += step_us
-        total += q.tick(now, curve).to_i64()
+        total += q.tick(now).to_i64()
     }
     total
 }
 
 test "single notch conserves exact delta across animation" {
     let q = AxisQueue.new()
-    q.enqueue(0u64, 120, 160_000u64, true)
+    q.enqueue(0u64, 120, 160_000u64, .CubicOut, true)
     assert q.is_active()
-    let sum = drain_axis(mut q, 0u64, 8333u64, .CubicOut, 40u64)
+    let sum = drain_axis(mut q, 0u64, 8333u64, 40u64)
     assert sum == 120
     assert !q.is_active()
-    assert q.tick(500_000u64, .CubicOut) == 0
+    assert q.tick(500_000u64) == 0
 }
 
 test "negative notch conserves exact delta" {
     let q = AxisQueue.new()
-    q.enqueue(0u64, -120, 160_000u64, true)
-    let sum = drain_axis(mut q, 0u64, 8333u64, .QuintOut, 40u64)
+    q.enqueue(0u64, -120, 160_000u64, .QuintOut, true)
+    let sum = drain_axis(mut q, 0u64, 8333u64, 40u64)
     assert sum == -120
     assert !q.is_active()
 }
@@ -36,25 +36,25 @@ test "overlapping rapid notches sum to exact total" {
     let now = 0u64
     let emitted = 0i64
     for i in 0..5u64 {
-        q.enqueue(now, 120, 160_000u64, true)
+        q.enqueue(now, 120, 160_000u64, .ExpoOut, true)
         for _ in 0..4u64 {
             now += 8000u64
-            emitted += q.tick(now, .ExpoOut).to_i64()
+            emitted += q.tick(now).to_i64()
         }
         let _ = i
     }
-    emitted += drain_axis(mut q, now, 8000u64, .ExpoOut, 40u64)
+    emitted += drain_axis(mut q, now, 8000u64, 40u64)
     assert emitted == 600
     assert !q.is_active()
 }
 
 test "direction reversal immediately cancels opposing momentum" {
     let q = AxisQueue.new()
-    q.enqueue(0u64, 240, 200_000u64, true)
-    let first = q.tick(16_000u64, .CubicOut)
+    q.enqueue(0u64, 240, 200_000u64, .CubicOut, true)
+    let first = q.tick(16_000u64)
     assert first > 0
-    q.enqueue(16_000u64, -120, 160_000u64, true)
-    let reversed_sum = drain_axis(mut q, 16_000u64, 8000u64, .CubicOut, 40u64)
+    q.enqueue(16_000u64, -120, 160_000u64, .CubicOut, true)
+    let reversed_sum = drain_axis(mut q, 16_000u64, 8000u64, 40u64)
     assert reversed_sum == -120
     assert !q.is_active()
 }
@@ -75,18 +75,18 @@ test "property: single-direction notch bursts conserve exact delta" (seed: u64, 
     let now = 0u64
     let emitted = 0i64
     for _ in 0..notches {
-        q.enqueue(now, sign * step, dur_us, true)
+        q.enqueue(now, sign * step, dur_us, curve, true)
         now += 8333u64
-        emitted += q.tick(now, curve).to_i64()
+        emitted += q.tick(now).to_i64()
     }
-    emitted += drain_axis(mut q, now, 8333u64, curve, 120u64)
+    emitted += drain_axis(mut q, now, 8333u64, 120u64)
     assert emitted == sign * step * notches.to_i64()
     assert !q.is_active()
 }
 
 @budget(max_heap_allocs: 0)
-priv fn tick_axis_zero_alloc(mut q: AxisQueue, start_us: u64, step_us: u64, curve: EasingCurve, max_steps: u64) -> i64 {
-    drain_axis(mut q, start_us, step_us, curve, max_steps)
+priv fn tick_axis_zero_alloc(mut q: AxisQueue, start_us: u64, step_us: u64, max_steps: u64) -> i64 {
+    drain_axis(mut q, start_us, step_us, max_steps)
 }
 
 @budget(max_heap_allocs: 0)
@@ -94,11 +94,11 @@ priv fn steady_state_enqueue_and_tick_zero_alloc(mut q: AxisQueue, cycles: u64) 
     let emitted = 0i64
     let now = 0u64
     for _ in 0..cycles {
-        q.enqueue(now, 120, 80_000u64, true)
-        q.enqueue(now + 4_000u64, 60, 40_000u64, true)
-        q.enqueue(now + 8_000u64, 90, 120_000u64, true)
+        q.enqueue(now, 120, 80_000u64, .CubicOut, true)
+        q.enqueue(now + 4_000u64, 60, 40_000u64, .QuintOut, true)
+        q.enqueue(now + 8_000u64, 90, 120_000u64, .ExpoOut, true)
         now += 8_000u64
-        emitted += drain_axis(mut q, now, 8_000u64, .CubicOut, 40u64)
+        emitted += drain_axis(mut q, now, 8_000u64, 40u64)
         now += 200_000u64
     }
     emitted
@@ -110,28 +110,43 @@ test "AxisQueue.tick compacts staggered pulses in place with zero heap allocatio
         let q = AxisQueue.with_capacity(4u64)
         // Stagger start times and durations so pulses expire on different ticks
         // (early, middle, and late), exercising write < i, write == i, and final flush.
-        q.enqueue(0u64, 120, 100_000u64, true)
-        q.enqueue(0u64, 90, 30_000u64, true)
-        q.enqueue(10_000u64, 150, 50_000u64, true)
-        q.enqueue(20_000u64, 60, 20_000u64, true)
+        q.enqueue(0u64, 120, 100_000u64, curve, true)
+        q.enqueue(0u64, 90, 30_000u64, curve, true)
+        q.enqueue(10_000u64, 150, 50_000u64, curve, true)
+        q.enqueue(20_000u64, 60, 20_000u64, curve, true)
         let cap_before = q.pulses.cap()
         assert cap_before >= 4u64
 
-        let emitted = tick_axis_zero_alloc(mut q, 0u64, 8_000u64, curve, 40u64)
+        let emitted = tick_axis_zero_alloc(mut q, 0u64, 8_000u64, 40u64)
         assert emitted == 420
         assert !q.is_active()
         assert q.pulses.cap() == cap_before
     }
 }
 
+test "AxisQueue.tick conserves delta across overlapping mixed-curve pulses with zero heap allocations" {
+    let q = AxisQueue.with_capacity(4u64)
+    q.enqueue(0u64, 120, 160_000u64, .CubicOut, true)
+    q.enqueue(0u64, 90, 60_000u64, .QuintOut, true)
+    q.enqueue(8_000u64, 150, 100_000u64, .ExpoOut, true)
+    q.enqueue(16_000u64, 60, 40_000u64, .CubicOut, true)
+    let cap_before = q.pulses.cap()
+    assert cap_before >= 4u64
+
+    let emitted = tick_axis_zero_alloc(mut q, 0u64, 8_000u64, 40u64)
+    assert emitted == 420
+    assert !q.is_active()
+    assert q.pulses.cap() == cap_before
+}
+
 test "AxisQueue steady-state enqueue and tick allocates zero heap memory after warmup" {
     let q = AxisQueue.new()
     // Warm up backing buffer before asserting zero allocations.
-    q.enqueue(0u64, 120, 80_000u64, true)
-    q.enqueue(0u64, 120, 80_000u64, true)
-    q.enqueue(0u64, 120, 80_000u64, true)
-    q.enqueue(0u64, 120, 80_000u64, true)
-    let warmup_sum = drain_axis(mut q, 0u64, 8_000u64, .CubicOut, 40u64)
+    q.enqueue(0u64, 120, 80_000u64, .CubicOut, true)
+    q.enqueue(0u64, 120, 80_000u64, .QuintOut, true)
+    q.enqueue(0u64, 120, 80_000u64, .ExpoOut, true)
+    q.enqueue(0u64, 120, 80_000u64, .CubicOut, true)
+    let warmup_sum = drain_axis(mut q, 0u64, 8_000u64, 40u64)
     assert warmup_sum == 480
     let cap_after_warmup = q.pulses.cap()
     assert cap_after_warmup >= 4u64

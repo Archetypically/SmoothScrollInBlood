@@ -148,3 +148,94 @@ test "exclusion matching allocates zero heap memory for >23-byte paths and UTF-8
     assert res.5 == .Capture
     assert res.6 == .PassFullscreen
 }
+
+test "normalize_app_profiles, find_app_profile, and resolve_scroll_params handle overrides and fallbacks" {
+    let raw = Map.new<str, AppProfile>()
+    raw.insert("C:\\Program Files\\Editor\\CustomEditor.EXE", AppProfile {
+        step_size: .Some(240),
+        animation_ms: .None,
+        curve: .Some(.ExpoOut),
+    })
+    raw.insert("/usr/bin/アプリ.EXE", AppProfile {
+        step_size: .None,
+        animation_ms: .Some(5),
+        curve: .None,
+    })
+    raw.insert("C:\\only\\dir\\", AppProfile {
+        step_size: .Some(300),
+        animation_ms: .Some(80u32),
+        curve: .Some(.QuintOut),
+    })
+    raw.insert("Chrome.EXE", AppProfile {
+        step_size: .Some(500),
+        animation_ms: .Some(50u32),
+        curve: .Some(.ExpoOut),
+    })
+
+    let cfg = Config.sanitized(Config {
+        step_size: 120,
+        animation_ms: 160u32,
+        curve: .CubicOut,
+        app_profiles: raw,
+        ..Config.default()
+    })
+
+    // Trailing-slash empty basename is dropped.
+    assert cfg.app_profiles.len() == 3u64
+
+    // Partial override merges with global defaults (animation_ms falls back).
+    let editor = resolve_scroll_params("C:\\Apps\\CUSTOMEDITOR.EXE", cfg)
+    assert editor == EffectiveScrollParams { step_size: 240, animation_ms: 160u32, curve: .ExpoOut }
+    assert editor.animation_us() == 160_000u64
+
+    // UTF-8 basename matches case-insensitively on ASCII suffix and clamps animation_ms.
+    let utf8_app = resolve_scroll_params("C:\\Tools\\アプリ.exe", cfg)
+    assert utf8_app == EffectiveScrollParams { step_size: 120, animation_ms: MIN_ANIMATION_MS, curve: .CubicOut }
+
+    // Unlisted app falls back completely to global config.
+    let fallback = resolve_scroll_params("notepad.exe", cfg)
+    assert fallback == EffectiveScrollParams { step_size: 120, animation_ms: 160u32, curve: .CubicOut }
+
+    // excluded_apps still takes precedence over app_profiles in classify_wheel.
+    assert find_app_profile("C:\\Google\\chrome.exe", cfg.app_profiles).is_some()
+    assert classify_wheel(120, 0u32, 0u64, false, "C:\\Google\\chrome.exe", cfg) == .PassExcludedApp
+}
+
+@budget(max_heap_allocs: 0)
+priv fn profile_lookup_zero_alloc(
+    cfg: Config,
+    profiled_bytes: [u8],
+    unlisted_bytes: [u8],
+    utf8_bytes: [u8],
+) -> (bool, bool, EffectiveScrollParams, EffectiveScrollParams, EffectiveScrollParams) {
+    let f1 = find_app_profile(profiled_bytes, cfg.app_profiles).is_some()
+    let f2 = find_app_profile(unlisted_bytes, cfg.app_profiles).is_some()
+    let p1 = resolve_scroll_params(profiled_bytes, cfg)
+    let p2 = resolve_scroll_params(unlisted_bytes, cfg)
+    let p3 = resolve_scroll_params(utf8_bytes, cfg)
+    (f1, f2, p1, p2, p3)
+}
+
+test "profile lookup allocates zero heap memory for >23-byte paths and UTF-8 names" {
+    let profiles = Map.new<str, AppProfile>()
+    profiles.insert("SuperLongProfiledApplicationBinary.exe", AppProfile {
+        step_size: .Some(200),
+        animation_ms: .Some(90u32),
+        curve: .Some(.QuintOut),
+    })
+    profiles.insert("アプリ.exe", AppProfile {
+        step_size: .Some(180),
+        animation_ms: .None,
+        curve: .None,
+    })
+    let cfg = Config.sanitized(Config { app_profiles: profiles, ..Config.default() })
+    let profiled: Vec<u8> = std.bytes.of_str("C:\\Program Files\\Vendor Suite\\SUPERLONGPROFILEDAPPLICATIONBINARY.EXE")
+    let unlisted: Vec<u8> = std.bytes.of_str("C:\\Program Files\\Other Suite\\VeryLongUnlistedApplication.exe")
+    let utf8_path: Vec<u8> = std.bytes.of_str("C:\\Apps\\日本語\\アプリ.EXE")
+    let res = profile_lookup_zero_alloc(cfg, profiled, unlisted, utf8_path)
+    assert res.0
+    assert !res.1
+    assert res.2 == EffectiveScrollParams { step_size: 200, animation_ms: 90u32, curve: .QuintOut }
+    assert res.3 == EffectiveScrollParams { step_size: 120, animation_ms: 160u32, curve: .CubicOut }
+    assert res.4 == EffectiveScrollParams { step_size: 180, animation_ms: 160u32, curve: .CubicOut }
+}

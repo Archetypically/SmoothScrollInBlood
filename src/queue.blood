@@ -7,6 +7,7 @@ pub struct ScrollPulse {
     pub duration_us: u64
     pub target_units: i64
     pub emitted_f: f64
+    pub curve: EasingCurve
 }
 
 pub struct AxisQueue {
@@ -52,6 +53,7 @@ pub fn AxisQueue.enqueue(
     now_us: u64,
     delta_units: i64,
     duration_us: u64,
+    curve: EasingCurve,
     reverse_cancels: bool,
 ) {
     if delta_units == 0 {
@@ -70,11 +72,12 @@ pub fn AxisQueue.enqueue(
         duration_us: safe_dur,
         target_units: delta_units,
         emitted_f: 0.0,
+        curve,
     })
     q.pending_target += delta_units
 }
 
-priv fn advance_pulses_in_place(mut pulses: [ScrollPulse], now_us: u64, curve: EasingCurve) -> (u64, f64) {
+priv fn advance_pulses_in_place(mut pulses: [ScrollPulse], now_us: u64) -> (u64, f64) {
     let write = 0u64
     let step_f = 0.0
     for i in 0..pulses.len() {
@@ -84,7 +87,7 @@ priv fn advance_pulses_in_place(mut pulses: [ScrollPulse], now_us: u64, curve: E
             step_f += pulse.target_units.to_f64() - pulse.emitted_f
         } else {
             let t = elapsed.to_f64() / pulse.duration_us.to_f64()
-            let eased = evaluate_easing(curve, t)
+            let eased = evaluate_easing(pulse.curve, t)
             let desired = pulse.target_units.to_f64() * eased
             step_f += desired - pulse.emitted_f
             pulses[write] = ScrollPulse {
@@ -92,6 +95,7 @@ priv fn advance_pulses_in_place(mut pulses: [ScrollPulse], now_us: u64, curve: E
                 duration_us: pulse.duration_us,
                 target_units: pulse.target_units,
                 emitted_f: desired,
+                curve: pulse.curve,
             }
             write += 1u64
         }
@@ -102,14 +106,14 @@ priv fn advance_pulses_in_place(mut pulses: [ScrollPulse], now_us: u64, curve: E
 /// Advances all active pulses to `now_us` and returns the integer wheel delta to emit now.
 /// When the last active pulse finishes, any remaining units flush cleanly so total emitted
 /// matches `pending_target` with zero drift.
-pub fn AxisQueue.tick(mut q: AxisQueue, now_us: u64, curve: EasingCurve) -> i32 {
+pub fn AxisQueue.tick(mut q: AxisQueue, now_us: u64) -> i32 {
     let n = q.pulses.len()
     if n == 0u64 {
         return 0
     }
     let res = {
         let s: [ScrollPulse] = q.pulses.view_of_mut()
-        advance_pulses_in_place(mut s, now_us, curve)
+        advance_pulses_in_place(mut s, now_us)
     }
     let write = res.0
     let step_f = res.1
@@ -175,18 +179,19 @@ pub fn ScrollQueue.enqueue(
     now_us: u64,
     delta_units: i64,
     duration_us: u64,
+    curve: EasingCurve,
     reverse_cancels: bool,
 ) {
     match axis {
-        .Horizontal => q.horizontal.enqueue(now_us, delta_units, duration_us, reverse_cancels),
-        .Vertical => q.vertical.enqueue(now_us, delta_units, duration_us, reverse_cancels),
+        .Horizontal => q.horizontal.enqueue(now_us, delta_units, duration_us, curve, reverse_cancels),
+        .Vertical => q.vertical.enqueue(now_us, delta_units, duration_us, curve, reverse_cancels),
     }
 }
 
-pub fn ScrollQueue.tick_vertical(mut q: ScrollQueue, now_us: u64, curve: EasingCurve) -> i32 {
-    q.vertical.tick(now_us, curve)
+pub fn ScrollQueue.tick_vertical(mut q: ScrollQueue, now_us: u64) -> i32 {
+    q.vertical.tick(now_us)
 }
 
-pub fn ScrollQueue.tick_horizontal(mut q: ScrollQueue, now_us: u64, curve: EasingCurve) -> i32 {
-    q.horizontal.tick(now_us, curve)
+pub fn ScrollQueue.tick_horizontal(mut q: ScrollQueue, now_us: u64) -> i32 {
+    q.horizontal.tick(now_us)
 }

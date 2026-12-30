@@ -181,3 +181,73 @@ test "config decodes, clamps, and round-trips fine_stream_window_ms" {
     assert custom.fine_stream_window_us() == 450_000u64
     assert Config.from_json(Config.to_json(custom))? == custom
 }
+
+test "config acceleration defaults to disabled and clamps bounds including NaN and infinities" {
+    let def = Config.default()
+    assert !def.accel_enabled
+    assert def.accel_max_multiplier == DEFAULT_ACCEL_MAX_MULTIPLIER
+    assert def.accel_window_ms == DEFAULT_ACCEL_WINDOW_MS
+    assert def.accel_window_us() == 120_000u64
+    assert def.app_profiles.is_empty()
+
+    assert sanitize_accel_multiplier(0.2) == MIN_ACCEL_MULTIPLIER
+    assert sanitize_accel_multiplier(99.0) == MAX_ACCEL_MULTIPLIER
+    assert sanitize_accel_multiplier(0.0 / 0.0) == DEFAULT_ACCEL_MAX_MULTIPLIER
+    assert sanitize_accel_multiplier(1.0 / 0.0) == MAX_ACCEL_MULTIPLIER
+    assert sanitize_accel_multiplier(-1.0 / 0.0) == MIN_ACCEL_MULTIPLIER
+
+    let low = Config.from_json("{\"accel_enabled\":true,\"accel_max_multiplier\":0.5,\"accel_window_ms\":5}")?
+    assert low.accel_enabled
+    assert low.accel_max_multiplier == MIN_ACCEL_MULTIPLIER
+    assert low.accel_window_ms == MIN_ACCEL_WINDOW_MS
+    assert low.accel_window_us() == 20_000u64
+    assert Config.from_json(Config.to_json(low))? == low
+
+    let high = Config.from_json("{\"accel_enabled\":true,\"accel_max_multiplier\":20.0,\"accel_window_ms\":5000}")?
+    assert high.accel_enabled
+    assert high.accel_max_multiplier == MAX_ACCEL_MULTIPLIER
+    assert high.accel_window_ms == MAX_ACCEL_WINDOW_MS
+    assert high.accel_window_us() == 1_000_000u64
+    assert Config.from_json(Config.to_json(high))? == high
+}
+
+test "config decodes partial app_profiles, normalizes keys, clamps fields, and preserves legacy JSON compatibility" {
+    let legacy = Config.from_json("{\"step_size\":140,\"animation_ms\":180}")?
+    assert legacy.step_size == 140
+    assert legacy.animation_ms == 180u32
+    assert !legacy.accel_enabled
+    assert legacy.accel_max_multiplier == DEFAULT_ACCEL_MAX_MULTIPLIER
+    assert legacy.accel_window_ms == DEFAULT_ACCEL_WINDOW_MS
+    assert legacy.app_profiles.is_empty()
+
+    let raw = "{\"app_profiles\":{\"C:\\\\Apps\\\\Notepad.EXE\":{\"step_size\":9999},\"/usr/bin/Term\":{\"curve\":\"ExpoOut\"},\"EMPTY.EXE\":{},\"\":{\"step_size\":200},\"trailing/\":{\"step_size\":200},\"アプリ.EXE\":{\"animation_ms\":1}}}"
+    let decoded = Config.from_json(raw)?
+    assert decoded.app_profiles.len() == 4u64
+    assert decoded.app_profiles.get_view_str("notepad.exe") == .Some(AppProfile {
+        step_size: .Some(MAX_STEP_SIZE),
+        animation_ms: .None,
+        curve: .None,
+    })
+    assert decoded.app_profiles.get_view_str("term") == .Some(AppProfile {
+        step_size: .None,
+        animation_ms: .None,
+        curve: .Some(.ExpoOut),
+    })
+    assert decoded.app_profiles.get_view_str("empty.exe") == .Some(AppProfile {
+        step_size: .None,
+        animation_ms: .None,
+        curve: .None,
+    })
+    assert decoded.app_profiles.get_view_str("アプリ.exe") == .Some(AppProfile {
+        step_size: .None,
+        animation_ms: .Some(MIN_ANIMATION_MS),
+        curve: .None,
+    })
+
+    // Sanitization is idempotent and JSON/pretty-JSON round-trips cleanly.
+    assert Config.sanitized(decoded) == decoded
+    let encoded = Config.to_json(decoded)
+    assert Config.from_json(encoded)? == decoded
+    let pretty = Config.to_pretty_json(decoded)
+    assert Config.from_json(pretty)? == decoded
+}
