@@ -46,8 +46,13 @@ tasks:
     cmds:
       - blood test --show-output
 
+  embed-ui:
+    desc: Embed ui/settings.html into native/include/ssb_settings_html.h
+    cmds:
+      - python3 scripts/embed-ui.py
+
   test:win-native:
-    desc: Compile and run headless Win32 C unit tests for hook, tray, CLI shim, and installer (Windows)
+    desc: Compile and run headless Win32 C unit tests for hook, tray, settings, CLI shim, and installer (Windows)
     platforms: [windows]
     cmds:
       - mkdir -p build
@@ -56,8 +61,8 @@ tasks:
         -std=c11 -O2 -Wall -Wextra -Werror
         -DWIN32_LEAN_AND_MEAN -DNOMINMAX -DUNICODE -D_UNICODE
         -Inative/include -Inative/win
-        native/win/hook_win_tests.c native/win/tray_win.c
-        -fuse-ld=lld -luser32 -lkernel32 -lshell32 -ldwmapi -ladvapi32
+        native/win/hook_win_tests.c native/win/tray_win.c native/win/settings_win.c
+        -fuse-ld=lld -luser32 -lkernel32 -lshell32 -ldwmapi -ladvapi32 -lws2_32 -lbcrypt
         -o build/hook_win_tests.exe
       - ./build/hook_win_tests.exe
       - >-
@@ -65,10 +70,19 @@ tasks:
         -std=c11 -O2 -Wall -Wextra -Werror
         -DWIN32_LEAN_AND_MEAN -DNOMINMAX -DUNICODE -D_UNICODE
         -Inative/include -Inative/win
-        native/win/tray_win_tests.c
-        -fuse-ld=lld -luser32 -lkernel32 -lshell32 -ladvapi32
+        native/win/tray_win_tests.c native/win/settings_win.c
+        -fuse-ld=lld -luser32 -lkernel32 -lshell32 -ladvapi32 -lws2_32 -lbcrypt
         -o build/tray_win_tests.exe
       - ./build/tray_win_tests.exe
+      - >-
+        "${BLOOD_CC:-clang}"
+        -std=c11 -O2 -Wall -Wextra -Werror
+        -DWIN32_LEAN_AND_MEAN -DNOMINMAX -DUNICODE -D_UNICODE
+        -Inative/include -Inative/win
+        native/win/settings_win_tests.c
+        -fuse-ld=lld -lkernel32 -lshell32 -lws2_32 -lbcrypt
+        -o build/settings_win_tests.exe
+      - ./build/settings_win_tests.exe
       - >-
         "${BLOOD_CC:-clang}"
         -std=c11 -O2 -Wall -Wextra -Werror
