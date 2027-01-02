@@ -383,11 +383,25 @@ static void ssb_settings_handle_client(SOCKET client) {
     }
     memcpy(req_line, buf, req_line_len);
     req_line[req_line_len] = '\0';
-    if (sscanf(req_line, "%15s %511s", method, target) != 2) {
+    const char *sp1 = strchr(req_line, ' ');
+    if (!sp1 || sp1 == req_line) {
         ssb_settings_send_response(client, "400 Bad Request", "text/plain; charset=utf-8", (const uint8_t *)"Bad Request", 11u);
         free(buf);
         return;
     }
+    size_t method_len = (size_t)(sp1 - req_line);
+    const char *target_start = sp1 + 1;
+    const char *sp2 = strchr(target_start, ' ');
+    size_t target_len = sp2 ? (size_t)(sp2 - target_start) : strlen(target_start);
+    if (method_len >= sizeof(method) || target_len == 0u || target_len >= sizeof(target)) {
+        ssb_settings_send_response(client, "400 Bad Request", "text/plain; charset=utf-8", (const uint8_t *)"Bad Request", 11u);
+        free(buf);
+        return;
+    }
+    memcpy(method, req_line, method_len);
+    method[method_len] = '\0';
+    memcpy(target, target_start, target_len);
+    target[target_len] = '\0';
 
     char expected_token[SSB_SETTINGS_TOKEN_HEX_LEN + 1u];
     wchar_t cfg_path_w[SSB_SETTINGS_PATH_MAX];
@@ -418,7 +432,7 @@ static void ssb_settings_handle_client(SOCKET client) {
         return;
     }
 
-    /* All /api/* routes require X-SSB-Token header */
+    /* All /api/ routes require X-SSB-Token header */
     char hdr_token[64];
     bool token_ok = ssb_settings_find_header(buf, header_len, "X-SSB-Token", hdr_token, sizeof(hdr_token)) &&
                     strlen(hdr_token) == SSB_SETTINGS_TOKEN_HEX_LEN &&
