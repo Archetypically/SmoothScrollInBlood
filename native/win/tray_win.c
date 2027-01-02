@@ -20,6 +20,7 @@
 #include <string.h>
 #include <wchar.h>
 
+#include "ssb_settings.h"
 #include "ssb_tray.h"
 
 #define SSB_TRAY_CLASS          L"SmoothScrollInBloodHiddenTray"
@@ -36,6 +37,7 @@
 #define SSB_MENU_ID_OPEN_CONFIG   3
 #define SSB_MENU_ID_AUTOSTART     4
 #define SSB_MENU_ID_QUIT          5
+#define SSB_MENU_ID_SETTINGS      6
 
 #define SSB_AUTOSTART_SUBKEY    L"Software\\Microsoft\\Windows\\CurrentVersion\\Run"
 #define SSB_AUTOSTART_VALUE     L"SmoothScrollInBlood"
@@ -56,6 +58,8 @@ static bool   g_tray_atexit = false;
 static HWND                 g_tray_hwnd = NULL;
 static bool                 g_tray_paused = false;
 static wchar_t              g_tray_config_path[SSB_TRAY_PATH_MAX];
+static uint8_t              g_tray_config_path_u8[SSB_TRAY_PATH_MAX * 3u];
+static size_t               g_tray_config_path_u8_len = 0u;
 static ssb_tray_action_cb_t g_tray_on_action = NULL;
 static void                *g_tray_user_data = NULL;
 
@@ -301,6 +305,14 @@ static void ssb_tray_apply_menu_theme(void) {
     }
 }
 
+static uint32_t ssb_tray_get_paused_for_settings(void) {
+    bool paused = false;
+    AcquireSRWLockShared(&g_tray_state_mu);
+    paused = g_tray_paused;
+    ReleaseSRWLockShared(&g_tray_state_mu);
+    return paused ? 1u : 0u;
+}
+
 static HMENU ssb_tray_build_menu(bool paused, bool has_config, bool autostart) {
     HMENU menu = CreatePopupMenu();
     if (!menu) {
@@ -308,6 +320,8 @@ static HMENU ssb_tray_build_menu(bool paused, bool has_config, bool autostart) {
     }
     UINT cfg_flags = MF_STRING | (has_config ? 0u : MF_GRAYED);
     UINT autostart_flags = MF_STRING | (autostart ? MF_CHECKED : MF_UNCHECKED);
+    (void)AppendMenuW(menu, cfg_flags, (UINT_PTR)SSB_MENU_ID_SETTINGS, L"Settings...");
+    (void)AppendMenuW(menu, MF_SEPARATOR, 0u, NULL);
     (void)AppendMenuW(menu, MF_STRING, (UINT_PTR)SSB_MENU_ID_TOGGLE_PAUSE, ssb_tray_pause_menu_label(paused));
     (void)AppendMenuW(menu, cfg_flags, (UINT_PTR)SSB_MENU_ID_RELOAD_CONFIG, L"Reload Config");
     (void)AppendMenuW(menu, cfg_flags, (UINT_PTR)SSB_MENU_ID_OPEN_CONFIG, L"Open Config");
@@ -315,11 +329,32 @@ static HMENU ssb_tray_build_menu(bool paused, bool has_config, bool autostart) {
     (void)AppendMenuW(menu, autostart_flags, (UINT_PTR)SSB_MENU_ID_AUTOSTART, L"Start with Windows");
     (void)AppendMenuW(menu, MF_SEPARATOR, 0u, NULL);
     (void)AppendMenuW(menu, MF_STRING, (UINT_PTR)SSB_MENU_ID_QUIT, L"Quit");
+    if (has_config) {
+        (void)SetMenuDefaultItem(menu, (UINT)SSB_MENU_ID_SETTINGS, FALSE);
+    }
     return menu;
 }
 
 static void ssb_tray_dispatch_menu_cmd(int cmd) {
     switch (cmd) {
+    case SSB_MENU_ID_SETTINGS: {
+        uint8_t path_u8[SSB_TRAY_PATH_MAX * 3u];
+        size_t path_len = 0u;
+        AcquireSRWLockShared(&g_tray_state_mu);
+        path_len = g_tray_config_path_u8_len;
+        if (path_len > 0u && path_len <= sizeof(path_u8)) {
+            memcpy(path_u8, g_tray_config_path_u8, path_len);
+        } else {
+            path_len = 0u;
+        }
+        ReleaseSRWLockShared(&g_tray_state_mu);
+        if (path_len > 0u) {
+            (void)ssb_settings_open(
+                path_u8, path_len, ssb_tray_get_paused_for_settings, ssb_tray_emit_action
+            );
+        }
+        break;
+    }
     case SSB_MENU_ID_TOGGLE_PAUSE:
         ssb_tray_emit_action(SSB_TRAY_ACTION_TOGGLE_PAUSE);
         break;
@@ -564,6 +599,9 @@ int32_t ssb_tray_start(
     if (config_path_len > 0u && !config_path_ptr) {
         return SSB_TRAY_ERR_PARAM;
     }
+    if (config_path_len >= sizeof(g_tray_config_path_u8)) {
+        return SSB_TRAY_ERR_PARAM;
+    }
     wchar_t wide_path[SSB_TRAY_PATH_MAX];
     wide_path[0] = L'\0';
     if (config_path_len > 0u && !ssb_tray_utf8_to_wide(config_path_ptr, config_path_len, wide_path, SSB_TRAY_PATH_MAX)) {
@@ -580,6 +618,11 @@ int32_t ssb_tray_start(
     g_tray_hwnd = NULL;
     g_tray_paused = (initial_paused != 0u);
     memcpy(g_tray_config_path, wide_path, sizeof(g_tray_config_path));
+    if (config_path_len > 0u) {
+        memcpy(g_tray_config_path_u8, config_path_ptr, config_path_len);
+    }
+    g_tray_config_path_u8[config_path_len] = 0u;
+    g_tray_config_path_u8_len = config_path_len;
     g_tray_on_action = on_action;
     g_tray_user_data = user_data;
     ReleaseSRWLockExclusive(&g_tray_state_mu);
@@ -588,6 +631,7 @@ int32_t ssb_tray_start(
     if (!g_tray_ready) {
         AcquireSRWLockExclusive(&g_tray_state_mu);
         g_tray_config_path[0] = L'\0';
+        g_tray_config_path_u8_len = 0u;
         g_tray_on_action = NULL;
         g_tray_user_data = NULL;
         ReleaseSRWLockExclusive(&g_tray_state_mu);
@@ -602,6 +646,7 @@ int32_t ssb_tray_start(
         g_tray_thread_id = 0u;
         AcquireSRWLockExclusive(&g_tray_state_mu);
         g_tray_config_path[0] = L'\0';
+        g_tray_config_path_u8_len = 0u;
         g_tray_on_action = NULL;
         g_tray_user_data = NULL;
         ReleaseSRWLockExclusive(&g_tray_state_mu);
@@ -652,6 +697,7 @@ int32_t ssb_tray_start(
     AcquireSRWLockExclusive(&g_tray_state_mu);
     g_tray_hwnd = NULL;
     g_tray_config_path[0] = L'\0';
+    g_tray_config_path_u8_len = 0u;
     g_tray_on_action = NULL;
     g_tray_user_data = NULL;
     ReleaseSRWLockExclusive(&g_tray_state_mu);
@@ -710,9 +756,12 @@ void ssb_tray_stop(void) {
         (void)CloseHandle(ready);
     }
 
+    ssb_settings_stop();
+
     AcquireSRWLockExclusive(&g_tray_state_mu);
     g_tray_hwnd = NULL;
     g_tray_config_path[0] = L'\0';
+    g_tray_config_path_u8_len = 0u;
     g_tray_on_action = NULL;
     g_tray_user_data = NULL;
     ReleaseSRWLockExclusive(&g_tray_state_mu);

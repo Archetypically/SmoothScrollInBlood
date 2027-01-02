@@ -1,0 +1,4293 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="SmoothScrollInBlood settings panel for tuning scroll feel, easing curves, rapid-flick acceleration, passthrough rules, and per-application profiles." />
+  <meta name="theme-color" content="#ede7df" id="meta-theme-color" />
+  <title>SmoothScrollInBlood Settings</title>
+  <style>
+    /* Hallmark · built: SmoothScrollInBlood Settings · scope: app · palette: warm porcelain and oxblood glass · posture: restrained */
+    /* Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V5 · weakest: E, resolved compositor-only indicators, 3:1 control borders, 320px reflow, and full keyboard/modal a11y */
+
+    :root {
+      color-scheme: light;
+
+      /* Typography */
+      --font-display: "Segoe UI Variable Display", "Bahnschrift", "Avenir Next", "Helvetica Neue", sans-serif;
+      --font-body: "Segoe UI Variable Text", "Segoe UI", "Avenir Next", "Helvetica Neue", sans-serif;
+      --font-mono: "Cascadia Mono", "SFMono-Regular", Consolas, ui-monospace, monospace;
+
+      /* Strict 4px spacing scale */
+      --space-1: 4px;
+      --space-2: 8px;
+      --space-3: 12px;
+      --space-4: 16px;
+      --space-5: 20px;
+      --space-6: 24px;
+      --space-8: 32px;
+      --space-10: 40px;
+
+      /* Concentric radii (outer = inner + padding) */
+      --radius-shell: 16px;
+      --radius-card: 12px;
+      --radius-control: 8px;
+      --radius-inner: 4px;
+      --radius-pill: 9999px;
+
+      /* Motion tokens (Emil Kowalski) */
+      --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+      --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+      --dur-press: 140ms;
+      --dur-exit: 140ms;
+      --dur-fast: 160ms;
+      --dur-ui: 190ms;
+      --dur-panel: 220ms;
+
+      /* Light theme: Warm Stone Porcelain & Deep Oxblood Glass (from assets/icon/smoothscroll.svg) */
+      --bg-canvas: oklch(93.8% 0.011 72);
+      --bg-surface: oklch(97.8% 0.007 72);
+      --bg-well: oklch(92.2% 0.012 70);
+      --bg-well-hover: oklch(89.2% 0.014 70);
+      --bg-elevated: oklch(99.0% 0.005 72);
+      --bg-scrim: oklch(18% 0.014 55 / 0.44);
+
+      --ink-primary: oklch(20.5% 0.014 58);
+      --ink-secondary: oklch(40.5% 0.014 60);
+      --ink-muted: oklch(46.8% 0.013 62);
+
+      --border-hairline: oklch(85.2% 0.014 68);
+      --border-control: oklch(57.5% 0.015 66);
+      --border-strong: oklch(49.0% 0.016 64);
+      --border-transparent: oklch(0% 0 0 / 0);
+
+      /* Primary Accent: Oxblood Glass (hue 18) */
+      --accent-fill: oklch(38.5% 0.138 18);
+      --accent-fill-hover: oklch(33.5% 0.135 18);
+      --accent-signal: oklch(40.0% 0.145 18);
+      --accent-soft: oklch(93.2% 0.022 18);
+      --accent-ink: oklch(98.4% 0.006 70);
+
+      /* Semantic Status Hues (each >15 deg apart, one color = one meaning) */
+      --status-active: oklch(44.0% 0.105 152);
+      --status-active-bg: oklch(93.5% 0.022 152);
+      --status-active-ink: oklch(32.5% 0.088 152);
+
+      --status-paused: oklch(50.0% 0.118 78);
+      --status-paused-bg: oklch(94.2% 0.030 82);
+      --status-paused-ink: oklch(38.0% 0.092 74);
+
+      /* Danger shifted to warm vermilion (hue 34, 16 deg distinct from 18 deg accent) */
+      --status-danger: oklch(46.0% 0.155 34);
+      --status-danger-bg: oklch(93.8% 0.026 34);
+      --status-danger-ink: oklch(37.5% 0.135 34);
+
+      /* Elevation shadows (warm stone, layered) */
+      --shadow-shell: 0 1px 2px oklch(28% 0.02 60 / 0.08), 0 12px 32px oklch(28% 0.02 60 / 0.11);
+      --shadow-thumb: 0 1px 2px oklch(24% 0.02 60 / 0.16), 0 2px 6px oklch(24% 0.02 60 / 0.09);
+      --shadow-recess: inset 0 1px 2px oklch(30% 0.02 60 / 0.11);
+      --shadow-modal: 0 4px 12px oklch(20% 0.02 60 / 0.16), 0 20px 48px oklch(20% 0.02 60 / 0.22);
+    }
+
+    html[data-theme="dark"] {
+      color-scheme: dark;
+
+      /* Dark theme: Derived Obsidian Stone & Luminous Oxblood */
+      --bg-canvas: oklch(15.0% 0.010 56);
+      --bg-surface: oklch(19.2% 0.011 58);
+      --bg-well: oklch(13.6% 0.010 56);
+      --bg-well-hover: oklch(23.2% 0.012 58);
+      --bg-elevated: oklch(25.2% 0.012 60);
+      --bg-scrim: oklch(8% 0.008 55 / 0.68);
+
+      --ink-primary: oklch(93.2% 0.009 72);
+      --ink-secondary: oklch(75.0% 0.012 68);
+      --ink-muted: oklch(67.5% 0.012 66);
+
+      --border-hairline: oklch(29.0% 0.012 60);
+      --border-control: oklch(51.0% 0.014 62);
+      --border-strong: oklch(60.0% 0.015 64);
+
+      --accent-fill: oklch(50.0% 0.150 18);
+      --accent-fill-hover: oklch(55.0% 0.152 18);
+      --accent-signal: oklch(68.5% 0.148 18);
+      --accent-soft: oklch(26.5% 0.052 18);
+      --accent-ink: oklch(98.4% 0.006 70);
+
+      --status-active: oklch(69.5% 0.118 152);
+      --status-active-bg: oklch(24.5% 0.040 152);
+      --status-active-ink: oklch(83.0% 0.090 152);
+
+      --status-paused: oklch(75.0% 0.118 80);
+      --status-paused-bg: oklch(26.5% 0.042 76);
+      --status-paused-ink: oklch(86.0% 0.088 82);
+
+      --status-danger: oklch(67.5% 0.152 34);
+      --status-danger-bg: oklch(25.5% 0.052 32);
+      --status-danger-ink: oklch(83.0% 0.105 34);
+
+      --shadow-shell: 0 1px 2px oklch(5% 0.01 55 / 0.42), 0 16px 40px oklch(5% 0.01 55 / 0.48);
+      --shadow-thumb: 0 1px 3px oklch(5% 0.01 55 / 0.48), 0 2px 6px oklch(5% 0.01 55 / 0.32);
+      --shadow-recess: inset 0 1px 3px oklch(5% 0.01 55 / 0.45);
+      --shadow-modal: 0 6px 16px oklch(5% 0.01 55 / 0.48), 0 24px 56px oklch(5% 0.01 55 / 0.62);
+    }
+
+    /* Disable transitions for 1 frame during theme switch (Jakub) */
+    html.theme-switching *,
+    html.theme-switching *::before,
+    html.theme-switching *::after {
+      transition: none !important;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      font-size: 100%;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      min-height: 100dvh;
+      overflow-x: clip;
+      background-color: var(--bg-canvas);
+      color: var(--ink-primary);
+      font-family: var(--font-body);
+      font-size: 0.875rem;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      text-rendering: optimizeLegibility;
+      caret-color: var(--accent-signal);
+      scrollbar-color: var(--border-control) transparent;
+      scrollbar-width: thin;
+    }
+
+    ::selection {
+      background-color: var(--accent-soft);
+      color: var(--ink-primary);
+    }
+
+    button, input, select, textarea {
+      font-family: inherit;
+      font-size: inherit;
+      color: inherit;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    svg line, svg path, svg polyline, svg rect, svg circle {
+      vector-effect: non-scaling-stroke;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    /* Instant high-contrast focus ring (Hallmark Gate 15 & 26a) */
+    :focus-visible {
+      outline: 2px solid var(--accent-signal);
+      outline-offset: 2px;
+    }
+
+    /* Outer viewport frame */
+    .app-frame {
+      width: 100%;
+      max-width: 1360px;
+      margin-inline: auto;
+      padding: var(--space-5) var(--space-4);
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+
+    /* Settings window shell: elevation by shadow + transparent border for high-contrast mode */
+    .settings-shell {
+      --sandbox-width: 320px;
+      background-color: var(--bg-surface);
+      color: var(--ink-primary);
+      border: 1px solid var(--border-transparent);
+      border-radius: var(--radius-shell);
+      box-shadow: var(--shadow-shell);
+      display: grid;
+      grid-template-columns: 224px minmax(0, 1fr) 8px var(--sandbox-width);
+      grid-template-rows: auto minmax(0, 1fr) auto;
+      overflow: clip;
+      min-height: 700px;
+    }
+
+    /* Header bar */
+    .shell-header {
+      grid-column: 1 / -1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-4);
+      padding: var(--space-4) var(--space-6);
+      border-bottom: 1px solid var(--border-hairline);
+      background-color: var(--bg-surface);
+      color: var(--ink-primary);
+    }
+
+    .brand-cluster {
+      display: flex;
+      align-items: center;
+      gap: var(--space-3);
+      min-width: 0;
+    }
+
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      flex-shrink: 0;
+      border-radius: var(--radius-control);
+      display: grid;
+      place-items: center;
+    }
+
+    .brand-mark svg {
+      width: 34px;
+      height: 34px;
+      display: block;
+    }
+
+    .brand-text {
+      min-width: 0;
+    }
+
+    .brand-title {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: 1rem;
+      font-weight: 600;
+      line-height: 1.25;
+      letter-spacing: -0.015em;
+      color: var(--ink-primary);
+      text-wrap: balance;
+      overflow-wrap: break-word;
+      min-width: 0;
+    }
+
+    .brand-path {
+      margin: 0;
+      font-size: 0.75rem;
+      color: var(--ink-muted);
+      line-height: 1.35;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      flex-shrink: 0;
+    }
+
+    /* Animated Smoothing toggle in header (replaces status-dot pill) */
+    .hook-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-2);
+      height: 34px;
+      padding: 0 var(--space-2);
+      border-radius: var(--radius-control);
+      border: 1px solid var(--border-transparent);
+      background-color: transparent;
+      color: var(--ink-primary);
+      font-size: 0.8125rem;
+      font-weight: 500;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: background-color var(--dur-fast) var(--ease-out),
+                  transform var(--dur-press) var(--ease-out);
+    }
+
+    .hook-toggle-icon {
+      width: 14px;
+      height: 14px;
+      flex-shrink: 0;
+      color: var(--status-active-ink);
+      transition: color var(--dur-ui) var(--ease-out),
+                  transform var(--dur-ui) var(--ease-out);
+    }
+
+    .hook-toggle[aria-checked="false"] .hook-toggle-icon {
+      color: var(--status-paused-ink);
+      transform: rotate(-18deg);
+    }
+
+    .hook-toggle-label {
+      color: var(--ink-secondary);
+      font-weight: 500;
+    }
+
+    .hook-toggle-track {
+      position: relative;
+      width: 40px;
+      height: 22px;
+      border-radius: var(--radius-pill);
+      background-color: var(--bg-well);
+      border: 1px solid var(--border-control);
+      flex-shrink: 0;
+      transition: background-color var(--dur-ui) var(--ease-out),
+                  border-color var(--dur-ui) var(--ease-out);
+    }
+
+    .hook-toggle[aria-checked="true"] .hook-toggle-track {
+      background-color: var(--status-active);
+      border-color: var(--status-active);
+    }
+
+    .hook-toggle-thumb {
+      position: absolute;
+      top: 2px;
+      inset-inline-start: 2px;
+      width: 16px;
+      height: 16px;
+      border-radius: var(--radius-pill);
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      box-shadow: var(--shadow-thumb);
+      transform-origin: left center;
+      transform: translateX(0);
+      transition: transform var(--dur-ui) var(--ease-out),
+                  background-color var(--dur-ui) var(--ease-out),
+                  border-color var(--dur-ui) var(--ease-out);
+    }
+
+    .hook-toggle[aria-checked="true"] .hook-toggle-thumb {
+      background-color: var(--accent-ink);
+      border-color: var(--border-transparent);
+      transform-origin: right center;
+      transform: translateX(18px);
+    }
+
+    [dir="rtl"] .hook-toggle[aria-checked="true"] .hook-toggle-thumb {
+      transform: translateX(-18px);
+    }
+
+    .hook-toggle:active:not(:disabled) .hook-toggle-thumb {
+      transform: translateX(0) scaleX(1.16);
+    }
+
+    .hook-toggle[aria-checked="true"]:active:not(:disabled) .hook-toggle-thumb {
+      transform: translateX(18px) scaleX(1.16);
+    }
+
+    .hook-toggle-state {
+      min-width: 44px;
+      text-align: start;
+      font-size: 0.78125rem;
+      font-weight: 600;
+      color: var(--status-active-ink);
+      transition: color var(--dur-fast) var(--ease-out);
+    }
+
+    .hook-toggle[aria-checked="false"] .hook-toggle-state {
+      color: var(--status-paused-ink);
+    }
+
+    .hook-toggle:active:not(:disabled) {
+      transform: scale(0.98);
+    }
+
+    .btn-icon {
+      width: 14px;
+      height: 14px;
+      flex-shrink: 0;
+    }
+
+    .btn-icon-sm {
+      width: 12px;
+      height: 12px;
+      flex-shrink: 0;
+    }
+
+    /* Icon button */
+    .icon-btn {
+      width: 34px;
+      height: 34px;
+      padding: 0;
+      border-radius: var(--radius-control);
+      border: 1px solid var(--border-control);
+      background-color: transparent;
+      color: var(--ink-secondary);
+      display: inline-grid;
+      place-items: center;
+      cursor: pointer;
+      position: relative;
+      transition: background-color var(--dur-fast) var(--ease-out),
+                  color var(--dur-fast) var(--ease-out),
+                  border-color var(--dur-fast) var(--ease-out),
+                  transform var(--dur-press) var(--ease-out);
+    }
+
+    .icon-btn::after {
+      content: "";
+      position: absolute;
+      inset: -4px;
+    }
+
+    .icon-btn:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+
+    /* Sidebar navigation */
+    .nav-rail {
+      grid-column: 1;
+      grid-row: 2;
+      padding: var(--space-5) var(--space-3);
+      border-inline-end: 1px solid var(--border-hairline);
+      background-color: var(--bg-surface);
+      color: var(--ink-primary);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: var(--space-4);
+    }
+
+    .nav-list {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-1);
+      position: relative;
+    }
+
+    /* Compositor-only transform indicator (zero height/width transition) */
+    .nav-indicator {
+      position: absolute;
+      inset-inline: 0;
+      top: 0;
+      height: 40px;
+      border-radius: var(--radius-control);
+      background-color: var(--accent-soft);
+      pointer-events: none;
+      transform: translateY(0);
+      transition: transform var(--dur-ui) var(--ease-out);
+      z-index: 0;
+    }
+
+    .nav-tab {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      align-items: center;
+      gap: var(--space-3);
+      width: 100%;
+      height: 40px;
+      padding: 0 var(--space-3);
+      border: 1px solid var(--border-transparent);
+      border-radius: var(--radius-control);
+      background: transparent;
+      color: var(--ink-secondary);
+      font-size: 0.875rem;
+      font-weight: 500;
+      text-align: start;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: color var(--dur-fast) var(--ease-out),
+                  transform var(--dur-press) var(--ease-out);
+    }
+
+    .nav-tab[aria-selected="true"] {
+      color: var(--accent-signal);
+      font-weight: 600;
+    }
+
+    .nav-tab:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+
+    .nav-tab svg {
+      width: 17px;
+      height: 17px;
+      flex-shrink: 0;
+      stroke-width: 1.75;
+    }
+
+    .nav-tab[aria-selected="true"] svg {
+      stroke-width: 2.1;
+    }
+
+    .nav-badge {
+      margin-inline-start: auto;
+      font-variant-numeric: tabular-nums;
+      font-size: 0.75rem;
+      font-weight: 500;
+      color: var(--ink-muted);
+      padding: 0 var(--space-2);
+      line-height: 20px;
+      border-radius: var(--radius-pill);
+      background-color: var(--bg-well);
+    }
+
+    .nav-tab[aria-selected="true"] .nav-badge {
+      background-color: var(--bg-surface);
+      color: var(--accent-signal);
+    }
+
+    /* Quick feel presets (concentric: 12px outer = 8px padding + 4px inner) */
+    .preset-box {
+      padding: var(--space-2);
+      border-radius: var(--radius-card);
+      background-color: var(--bg-well);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-2);
+    }
+
+    .preset-heading {
+      margin: 0;
+      padding-inline: var(--space-1);
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--ink-secondary);
+    }
+
+    .preset-row {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: var(--space-1);
+    }
+
+    .preset-btn {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: var(--space-1);
+      padding: var(--space-2) var(--space-1);
+      border: 1px solid var(--border-control);
+      border-radius: var(--radius-inner);
+      background-color: var(--bg-surface);
+      color: var(--ink-secondary);
+      font-size: 0.75rem;
+      font-weight: 500;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: background-color var(--dur-fast) var(--ease-out),
+                  border-color var(--dur-fast) var(--ease-out),
+                  color var(--dur-fast) var(--ease-out),
+                  transform var(--dur-press) var(--ease-out);
+    }
+
+    .preset-btn[aria-pressed="true"] {
+      border-color: var(--accent-signal);
+      color: var(--accent-signal);
+      background-color: var(--accent-soft);
+      font-weight: 600;
+    }
+
+    .preset-btn:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+
+    /* Main content pane */
+    .content-pane {
+      grid-column: 2;
+      grid-row: 2;
+      padding: var(--space-6) var(--space-8);
+      min-width: 0;
+      overflow-y: auto;
+      max-height: 700px;
+      overscroll-behavior: contain;
+    }
+
+    .panel-section {
+      display: none;
+    }
+
+    .panel-section.is-active {
+      display: block;
+    }
+
+    .section-head {
+      margin: 0 0 var(--space-5) 0;
+    }
+
+    .section-title {
+      margin: 0 0 var(--space-1) 0;
+      font-family: var(--font-display);
+      font-size: 1.375rem;
+      font-weight: 600;
+      line-height: 1.2;
+      letter-spacing: -0.02em;
+      color: var(--ink-primary);
+      text-wrap: balance;
+      overflow-wrap: break-word;
+      min-width: 0;
+    }
+
+    .section-desc {
+      margin: 0;
+      font-size: 0.8125rem;
+      color: var(--ink-secondary);
+      max-width: 58ch;
+      text-wrap: pretty;
+    }
+
+    /* Live Easing Curve Stage (borderless tinted well) */
+    .glide-stage {
+      background-color: var(--bg-well);
+      border-radius: var(--radius-card);
+      padding: var(--space-4);
+      margin-bottom: var(--space-6);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-2);
+    }
+
+    .curve-box {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: var(--space-2);
+      min-width: 0;
+    }
+
+    .curve-header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: var(--space-2);
+    }
+
+    .curve-label {
+      font-size: 0.8125rem;
+      font-weight: 600;
+      color: var(--ink-primary);
+    }
+
+    .curve-formula {
+      font-size: 0.75rem;
+      color: var(--ink-muted);
+    }
+
+    .curve-svg-wrap {
+      background-color: var(--bg-surface);
+      border-radius: var(--radius-control);
+      padding: var(--space-2);
+      height: 112px;
+      position: relative;
+    }
+
+    .curve-svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+      overflow: visible;
+    }
+
+    .curve-grid-line {
+      stroke: var(--border-hairline);
+      stroke-width: 1;
+    }
+
+    .curve-path-bg {
+      fill: none;
+      stroke: var(--border-control);
+      stroke-width: 1.5;
+      stroke-dasharray: 3 3;
+      opacity: 0.55;
+    }
+
+    .curve-path {
+      fill: none;
+      stroke: var(--accent-signal);
+      stroke-width: 2.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .curve-dot {
+      fill: var(--accent-signal);
+      stroke: var(--bg-surface);
+      stroke-width: 2;
+    }
+
+    /* Interactive vertical drag handle for right scroll sandbox */
+    .sandbox-resizer {
+      grid-column: 3;
+      grid-row: 2;
+      position: relative;
+      cursor: col-resize;
+      background-color: var(--bg-surface);
+      touch-action: none;
+      display: grid;
+      place-items: center;
+    }
+
+    .sandbox-resizer::before {
+      content: "";
+      width: 1px;
+      height: 100%;
+      background-color: var(--border-hairline);
+      transition: background-color var(--dur-fast) var(--ease-out),
+                  transform var(--dur-fast) var(--ease-out);
+    }
+
+    .sandbox-resizer::after {
+      content: "";
+      position: absolute;
+      width: 4px;
+      height: 36px;
+      border-radius: var(--radius-pill);
+      background-color: var(--border-control);
+      opacity: 0.65;
+      transition: background-color var(--dur-fast) var(--ease-out),
+                  opacity var(--dur-fast) var(--ease-out);
+    }
+
+    .sandbox-resizer.is-dragging::before,
+    .sandbox-resizer:focus-visible::before {
+      background-color: var(--accent-signal);
+      transform: scaleX(2);
+    }
+
+    .sandbox-resizer.is-dragging::after,
+    .sandbox-resizer:focus-visible::after {
+      background-color: var(--accent-signal);
+      opacity: 1;
+    }
+
+    /* Persistent right scroll-test sidebar (visible on all pages) */
+    .sandbox-rail {
+      grid-column: 4;
+      grid-row: 2;
+      padding: var(--space-4);
+      background-color: var(--bg-well);
+      color: var(--ink-primary);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-3);
+      min-width: 0;
+      max-height: 700px;
+    }
+
+    .scroll-test-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-2);
+    }
+
+    .scroll-test-title {
+      font-size: 0.8125rem;
+      font-weight: 600;
+      color: var(--ink-primary);
+    }
+
+    .sandbox-head-actions {
+      display: flex;
+      align-items: center;
+      gap: var(--space-1);
+    }
+
+    .test-pulse-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-1);
+      height: 28px;
+      padding: 0 var(--space-2);
+      border-radius: var(--radius-inner);
+      border: 1px solid var(--border-control);
+      background-color: var(--bg-surface);
+      color: var(--ink-primary);
+      font-size: 0.75rem;
+      font-weight: 500;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: background-color var(--dur-fast) var(--ease-out),
+                  border-color var(--dur-fast) var(--ease-out),
+                  transform var(--dur-press) var(--ease-out);
+    }
+
+    .test-pulse-btn:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+
+    .scroll-test-textarea {
+      flex: 1 1 auto;
+      width: 100%;
+      min-height: 260px;
+      padding: var(--space-3);
+      border-radius: var(--radius-control);
+      border: 1px solid var(--border-control);
+      background-color: var(--bg-surface);
+      color: var(--ink-primary);
+      font-family: var(--font-body);
+      font-size: 0.8125rem;
+      line-height: 1.6;
+      resize: none;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      scrollbar-color: var(--border-control) transparent;
+      scrollbar-width: thin;
+      transition: border-color var(--dur-fast) var(--ease-out);
+    }
+
+    .scroll-track-hint {
+      font-size: 0.75rem;
+      color: var(--ink-muted);
+      display: flex;
+      justify-content: space-between;
+      gap: var(--space-2);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Setting groups (grouped by space, then hairline) */
+    .setting-group {
+      margin-top: var(--space-6);
+    }
+
+    .setting-group:first-of-type {
+      margin-top: 0;
+    }
+
+    .group-title {
+      margin: 0 0 var(--space-3) 0;
+      font-size: 0.8125rem;
+      font-weight: 600;
+      color: var(--ink-secondary);
+    }
+
+    .setting-list {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .setting-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-4);
+      padding: var(--space-4) 0;
+      border-top: 1px solid var(--border-hairline);
+      transition: opacity var(--dur-fast) var(--ease-out);
+    }
+
+    .setting-row:first-child {
+      border-top: none;
+      padding-top: var(--space-1);
+    }
+
+    .setting-row.is-disabled {
+      opacity: 0.52;
+    }
+
+    .setting-copy {
+      min-width: 0;
+      flex: 1 1 auto;
+    }
+
+    .setting-label {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-2);
+      font-size: 0.875rem;
+      font-weight: 500;
+      color: var(--ink-primary);
+    }
+
+    label.setting-label {
+      cursor: pointer;
+    }
+
+    .modified-pip {
+      width: 6px;
+      height: 6px;
+      border-radius: var(--radius-pill);
+      background-color: var(--accent-signal);
+      display: inline-block;
+      transition: opacity var(--dur-fast) var(--ease-out),
+                  transform var(--dur-fast) var(--ease-out);
+    }
+
+    /* Scoped under .js so markup never ships invisible if script fails (Hallmark Gate 62) */
+    .js .modified-pip {
+      opacity: 0;
+      transform: scale(0.5);
+    }
+
+    .js .setting-row.is-modified .modified-pip {
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    .setting-hint {
+      margin: var(--space-1) 0 0 0;
+      font-size: 0.78125rem;
+      color: var(--ink-secondary);
+      max-width: 46ch;
+      text-wrap: pretty;
+    }
+
+    .setting-control {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+    }
+
+    /* Segmented control (concentric: 8px outer = 4px padding + 4px inner) */
+    .segmented {
+      position: relative;
+      display: inline-grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      padding: var(--space-1);
+      border-radius: var(--radius-control);
+      background-color: var(--bg-well);
+      box-shadow: var(--shadow-recess);
+      border: 1px solid var(--border-control);
+    }
+
+    /* Compositor-only transform: fixed 1/3 width, translateX only */
+    .segmented-thumb {
+      position: absolute;
+      top: var(--space-1);
+      bottom: var(--space-1);
+      inset-inline-start: var(--space-1);
+      width: calc((100% - var(--space-2)) / 3);
+      border-radius: var(--radius-inner);
+      background-color: var(--bg-elevated);
+      box-shadow: var(--shadow-thumb);
+      border: 1px solid var(--border-transparent);
+      pointer-events: none;
+      transform: translateX(0);
+      transition: transform var(--dur-ui) var(--ease-out);
+      z-index: 0;
+    }
+
+    .segmented-btn {
+      position: relative;
+      z-index: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: var(--space-1);
+      height: 30px;
+      padding: 0 var(--space-3);
+      border: none;
+      border-radius: var(--radius-inner);
+      background: transparent;
+      color: var(--ink-secondary);
+      font-size: 0.8125rem;
+      font-weight: 500;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: color var(--dur-fast) var(--ease-out),
+                  transform var(--dur-press) var(--ease-out);
+    }
+
+    .segmented-btn[aria-checked="true"] {
+      color: var(--ink-primary);
+      font-weight: 600;
+    }
+
+    .segmented-btn:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+
+    /* Tactile Toggle Switch (high-contrast border & thumb in light, dark, and forced-colors) */
+    .switch-btn {
+      position: relative;
+      width: 44px;
+      height: 26px;
+      padding: 0;
+      border: 1px solid var(--border-control);
+      border-radius: var(--radius-pill);
+      background-color: var(--bg-well);
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background-color var(--dur-ui) var(--ease-out),
+                  border-color var(--dur-ui) var(--ease-out),
+                  transform var(--dur-press) var(--ease-out);
+    }
+
+    .switch-btn::after {
+      content: "";
+      position: absolute;
+      inset: -6px;
+    }
+
+    .switch-btn[aria-checked="true"] {
+      background-color: var(--accent-fill);
+      border-color: var(--accent-fill);
+    }
+
+    .switch-thumb {
+      position: absolute;
+      top: 2px;
+      inset-inline-start: 2px;
+      width: 20px;
+      height: 20px;
+      border-radius: var(--radius-pill);
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      box-shadow: var(--shadow-thumb);
+      transform: translateX(0);
+      transition: transform var(--dur-ui) var(--ease-out),
+                  background-color var(--dur-ui) var(--ease-out),
+                  border-color var(--dur-ui) var(--ease-out);
+      pointer-events: none;
+    }
+
+    .switch-btn[aria-checked="true"] .switch-thumb {
+      background-color: var(--accent-ink);
+      border-color: var(--border-transparent);
+      transform: translateX(18px);
+    }
+
+    [dir="rtl"] .switch-btn[aria-checked="true"] .switch-thumb {
+      transform: translateX(-18px);
+    }
+
+    .switch-btn:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+
+    .switch-btn:disabled {
+      cursor: not-allowed;
+      opacity: 0.5;
+    }
+
+    /* ============================================================
+       MECHANICAL ODOMETER / ROLLING TICKER CONTROL
+       ============================================================ */
+    .ticker-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: var(--space-1);
+    }
+
+    .ticker {
+      display: inline-flex;
+      align-items: stretch;
+      height: 36px;
+      border-radius: var(--radius-control);
+      background-color: var(--bg-well);
+      border: 1px solid var(--border-control);
+      box-shadow: var(--shadow-recess);
+      overflow: hidden;
+      transition: border-color var(--dur-fast) var(--ease-out),
+                  background-color var(--dur-fast) var(--ease-out);
+    }
+
+    .ticker.is-scrubbing {
+      border-color: var(--accent-signal);
+    }
+
+    .ticker.is-disabled {
+      pointer-events: none;
+      cursor: not-allowed;
+    }
+
+    /* Avoid double opacity when row itself is already dimmed */
+    .setting-row:not(.is-disabled) .ticker.is-disabled {
+      opacity: 0.52;
+    }
+
+    .ticker-step {
+      width: 32px;
+      border: none;
+      background: transparent;
+      color: var(--ink-secondary);
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      padding: 0;
+      transition: background-color var(--dur-fast) var(--ease-out),
+                  color var(--dur-fast) var(--ease-out),
+                  transform var(--dur-press) var(--ease-out);
+    }
+
+    .ticker-step:active:not(:disabled) {
+      transform: scale(0.96);
+    }
+
+    .ticker-step:disabled {
+      opacity: 0.38;
+      cursor: not-allowed;
+    }
+
+    .ticker-display {
+      position: relative;
+      min-width: 96px;
+      padding: 0 var(--space-2);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: var(--space-1);
+      border-inline: 1px solid var(--border-hairline);
+      background-color: var(--bg-surface);
+      cursor: ew-resize;
+      user-select: none;
+      touch-action: none;
+    }
+
+    .ticker-display:focus-visible {
+      outline-offset: -2px;
+    }
+
+    .ticker-digits {
+      display: inline-flex;
+      align-items: center;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 0.875rem;
+      font-weight: 600;
+      line-height: 22px;
+      height: 22px;
+      color: var(--ink-primary);
+      overflow: hidden;
+      mask-image: linear-gradient(to bottom, transparent 0%, var(--ink-primary) 16%, var(--ink-primary) 84%, transparent 100%);
+      -webkit-mask-image: linear-gradient(to bottom, transparent 0%, var(--ink-primary) 16%, var(--ink-primary) 84%, transparent 100%);
+    }
+
+    .ticker-slot {
+      position: relative;
+      display: inline-block;
+      width: 0.64em;
+      height: 22px;
+      overflow: hidden;
+      text-align: center;
+    }
+
+    .ticker-slot.is-sep {
+      width: 0.38em;
+    }
+
+    .ticker-reel {
+      display: flex;
+      flex-direction: column;
+      transform: translateY(0);
+      transition: transform var(--dur-ui) var(--ease-out);
+    }
+
+    /* Fast tracking during live pointer scrub or hold-to-repeat */
+    .ticker.is-fast-track .ticker-reel {
+      transition-duration: 55ms;
+    }
+
+    .ticker-reel span {
+      display: block;
+      height: 22px;
+      line-height: 22px;
+    }
+
+    .ticker-unit {
+      font-family: var(--font-body);
+      font-size: 0.75rem;
+      font-weight: 500;
+      color: var(--ink-muted);
+      white-space: nowrap;
+    }
+
+    /* Direct-edit inline input inside ticker */
+    .ticker-input {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      border: none;
+      background-color: var(--bg-elevated);
+      color: var(--ink-primary);
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 0.875rem;
+      font-weight: 600;
+      text-align: center;
+      padding: 0 var(--space-2);
+      display: none;
+    }
+
+    .ticker-input:focus-visible {
+      outline-offset: -2px;
+    }
+
+    .ticker-display.is-editing .ticker-input {
+      display: block;
+    }
+
+    .ticker-display.is-editing .ticker-digits,
+    .ticker-display.is-editing .ticker-unit {
+      visibility: hidden;
+    }
+
+    .ticker-meter {
+      width: 100%;
+      height: 3px;
+      border-radius: var(--radius-pill);
+      background-color: var(--border-hairline);
+      overflow: hidden;
+    }
+
+    .ticker-meter-fill {
+      height: 100%;
+      width: 100%;
+      background-color: var(--accent-signal);
+      transform-origin: left center;
+      transform: scaleX(0.5);
+      transition: transform var(--dur-ui) var(--ease-out);
+    }
+
+    [dir="rtl"] .ticker-meter-fill {
+      transform-origin: right center;
+    }
+
+    /* Auto/Manual chip beside tick_hz ticker */
+    .auto-toggle-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-1);
+      height: 36px;
+      padding: 0 var(--space-3);
+      border-radius: var(--radius-control);
+      border: 1px solid var(--border-control);
+      background-color: var(--bg-surface);
+      color: var(--ink-secondary);
+      font-size: 0.8125rem;
+      font-weight: 500;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: background-color var(--dur-fast) var(--ease-out),
+                  border-color var(--dur-fast) var(--ease-out),
+                  color var(--dur-fast) var(--ease-out),
+                  transform var(--dur-press) var(--ease-out);
+    }
+
+    .auto-toggle-chip[aria-pressed="true"] {
+      background-color: var(--accent-soft);
+      border-color: var(--accent-signal);
+      color: var(--accent-signal);
+      font-weight: 600;
+    }
+
+    .auto-toggle-chip:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+
+    /* Applications Section */
+    .app-toolbar {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      margin-bottom: var(--space-2);
+    }
+
+    .text-input {
+      flex: 1 1 auto;
+      min-width: 0;
+      height: 36px;
+      padding: 0 var(--space-3);
+      border-radius: var(--radius-control);
+      border: 1px solid var(--border-control);
+      background-color: var(--bg-surface);
+      color: var(--ink-primary);
+      font-size: 0.875rem;
+      transition: border-color var(--dur-fast) var(--ease-out);
+    }
+
+    .text-input::placeholder {
+      color: var(--ink-muted);
+    }
+
+    .text-input[aria-invalid="true"] {
+      border-color: var(--status-danger);
+    }
+
+    .text-input[aria-invalid="true"]:focus-visible {
+      outline-color: var(--status-danger);
+    }
+
+    .text-input:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .btn-secondary {
+      height: 36px;
+      padding: 0 var(--space-3);
+      border-radius: var(--radius-control);
+      border: 1px solid var(--border-control);
+      background-color: var(--bg-surface);
+      color: var(--ink-primary);
+      font-size: 0.8125rem;
+      font-weight: 500;
+      white-space: nowrap;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-2);
+      transition: background-color var(--dur-fast) var(--ease-out),
+                  border-color var(--dur-fast) var(--ease-out),
+                  transform var(--dur-press) var(--ease-out);
+    }
+
+    .btn-secondary:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+
+    .btn-secondary:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn-ghost-danger {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-2);
+      height: 36px;
+      padding: 0 var(--space-3);
+      border-radius: var(--radius-control);
+      border: 1px solid var(--border-transparent);
+      background-color: transparent;
+      color: var(--status-danger-ink);
+      font-size: 0.8125rem;
+      font-weight: 500;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: background-color var(--dur-fast) var(--ease-out),
+                  border-color var(--dur-fast) var(--ease-out),
+                  transform var(--dur-press) var(--ease-out);
+    }
+
+    .btn-ghost-danger.is-compact {
+      height: 30px;
+    }
+
+    .btn-ghost-danger[data-confirming="true"] {
+      background-color: var(--status-danger-bg);
+      border-color: var(--status-danger);
+      font-weight: 600;
+    }
+
+    .btn-ghost-danger:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+
+    .btn-primary {
+      height: 36px;
+      padding: 0 var(--space-4);
+      border-radius: var(--radius-control);
+      border: 1px solid var(--border-transparent);
+      background-color: var(--accent-fill);
+      color: var(--accent-ink);
+      font-size: 0.8125rem;
+      font-weight: 600;
+      white-space: nowrap;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-2);
+      transition: background-color var(--dur-fast) var(--ease-out),
+                  transform var(--dur-press) var(--ease-out);
+    }
+
+    .btn-primary:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+
+    .btn-primary:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    /* Excluded apps zone (borderless recessed well) */
+    .chip-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-2);
+      padding: var(--space-3);
+      border-radius: var(--radius-card);
+      background-color: var(--bg-well);
+      min-height: 54px;
+    }
+
+    .app-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-2);
+      height: 30px;
+      padding-inline-start: var(--space-3);
+      padding-inline-end: var(--space-1);
+      border-radius: var(--radius-pill);
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      font-size: 0.8125rem;
+      color: var(--ink-primary);
+    }
+
+    .app-chip code {
+      font-family: var(--font-mono);
+      font-size: 0.78125rem;
+    }
+
+    .chip-remove {
+      width: 24px;
+      height: 24px;
+      position: relative;
+      border-radius: var(--radius-pill);
+      border: none;
+      background: transparent;
+      color: var(--ink-muted);
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      padding: 0;
+      transition: background-color var(--dur-fast) var(--ease-out),
+                  color var(--dur-fast) var(--ease-out),
+                  transform var(--dur-press) var(--ease-out);
+    }
+
+    .chip-remove::after {
+      content: "";
+      position: absolute;
+      inset: -4px;
+    }
+
+    .chip-remove:active:not(:disabled) {
+      transform: scale(0.96);
+    }
+
+    /* Per-app profile rows (hairline-separated list, distinct from recessed well) */
+    .profile-list {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-3);
+    }
+
+    .profile-item {
+      padding: var(--space-4);
+      border-radius: var(--radius-card);
+      border: 1px solid var(--border-hairline);
+      background-color: var(--bg-surface);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-3);
+    }
+
+    .profile-item-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-2);
+      flex-wrap: wrap;
+    }
+
+    .profile-head-meta {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      flex-wrap: wrap;
+    }
+
+    .profile-exe {
+      font-family: var(--font-mono);
+      font-size: 0.84375rem;
+      font-weight: 600;
+      color: var(--ink-primary);
+    }
+
+    .profile-warn {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-1);
+      padding: 0 var(--space-2);
+      line-height: 22px;
+      border-radius: var(--radius-pill);
+      background-color: var(--status-paused-bg);
+      color: var(--status-paused-ink);
+      font-size: 0.75rem;
+      font-weight: 500;
+    }
+
+    .profile-controls {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: var(--space-3);
+    }
+
+    .profile-field {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-1);
+    }
+
+    .profile-field .ticker-wrap {
+      align-items: stretch;
+    }
+
+    .profile-field .ticker {
+      width: 100%;
+    }
+
+    .profile-field .ticker-display {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+
+    .profile-field-label {
+      font-size: 0.75rem;
+      font-weight: 500;
+      color: var(--ink-secondary);
+    }
+
+    .profile-select {
+      height: 36px;
+      padding: 0 var(--space-2);
+      border-radius: var(--radius-control);
+      border: 1px solid var(--border-control);
+      background-color: var(--bg-surface);
+      color: var(--ink-primary);
+      font-size: 0.8125rem;
+      transition: border-color var(--dur-fast) var(--ease-out);
+    }
+
+    .profile-select:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .empty-state {
+      padding: var(--space-5);
+      border-radius: var(--radius-card);
+      border: 1px dashed var(--border-control);
+      text-align: center;
+      color: var(--ink-secondary);
+      font-size: 0.8125rem;
+      text-wrap: pretty;
+    }
+
+    .empty-inline {
+      color: var(--ink-muted);
+      font-size: 0.8125rem;
+      text-wrap: pretty;
+    }
+
+    /* Footer bar */
+    .shell-footer {
+      grid-column: 1 / -1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-4);
+      padding: var(--space-3) var(--space-6);
+      border-top: 1px solid var(--border-hairline);
+      background-color: var(--bg-surface);
+      color: var(--ink-primary);
+    }
+
+    .footer-left {
+      display: flex;
+      align-items: center;
+      gap: var(--space-3);
+      min-width: 0;
+    }
+
+    .dirty-status {
+      font-size: 0.78125rem;
+      color: var(--ink-muted);
+      min-height: 1lh;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .dirty-status.is-dirty {
+      color: var(--accent-signal);
+      font-weight: 500;
+    }
+
+    .footer-actions {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      flex-shrink: 0;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    /* Toast region (faster exit than enter; persistent when Undo is present) */
+    .toast-region {
+      position: fixed;
+      inset-inline-end: var(--space-5);
+      bottom: var(--space-5);
+      z-index: 40;
+      pointer-events: none;
+    }
+
+    .toast {
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-3);
+      padding: var(--space-2) var(--space-4);
+      border-radius: var(--radius-control);
+      background-color: var(--ink-primary);
+      color: var(--bg-surface);
+      box-shadow: var(--shadow-modal);
+      font-size: 0.8125rem;
+      opacity: 0;
+      visibility: hidden;
+      transform: translateY(8px) scale(0.97);
+      transition: opacity var(--dur-exit) var(--ease-out),
+                  transform var(--dur-exit) var(--ease-out),
+                  visibility var(--dur-exit);
+    }
+
+    .toast.is-open {
+      opacity: 1;
+      visibility: visible;
+      transform: translateY(0) scale(1);
+      transition: opacity var(--dur-ui) var(--ease-out),
+                  transform var(--dur-ui) var(--ease-out),
+                  visibility var(--dur-ui);
+    }
+
+    .toast-undo,
+    .toast-dismiss {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-1);
+      border: none;
+      background: transparent;
+      color: var(--bg-surface);
+      font-weight: 600;
+      font-size: 0.8125rem;
+      cursor: pointer;
+      padding: var(--space-1) var(--space-2);
+      border-radius: var(--radius-inner);
+      transition: opacity var(--dur-fast) var(--ease-out),
+                  transform var(--dur-press) var(--ease-out);
+    }
+
+    .toast-undo {
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+
+    .toast-undo:focus-visible,
+    .toast-dismiss:focus-visible {
+      outline-color: var(--bg-surface);
+    }
+
+    .toast-undo:active,
+    .toast-dismiss:active {
+      transform: scale(0.97);
+    }
+
+    /* Config JSON Inspector Modal (shadow + transparent border, faster exit) */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background-color: var(--bg-scrim);
+      display: grid;
+      place-items: center;
+      padding: var(--space-4);
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity var(--dur-exit) var(--ease-out),
+                  visibility var(--dur-exit);
+    }
+
+    .modal-backdrop.is-open {
+      opacity: 1;
+      visibility: visible;
+      transition: opacity var(--dur-ui) var(--ease-out),
+                  visibility var(--dur-ui);
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 580px;
+      max-height: 90dvh;
+      overflow-y: auto;
+      background-color: var(--bg-surface);
+      color: var(--ink-primary);
+      border: 1px solid var(--border-transparent);
+      border-radius: var(--radius-shell);
+      box-shadow: var(--shadow-modal);
+      padding: var(--space-5);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-4);
+      transform: scale(0.98) translateY(6px);
+      transition: transform var(--dur-exit) var(--ease-out);
+      overscroll-behavior: contain;
+    }
+
+    .modal-backdrop.is-open .modal-card {
+      transform: scale(1) translateY(0);
+      transition: transform var(--dur-panel) var(--ease-out);
+    }
+
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-3);
+    }
+
+    .modal-title {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: 1.125rem;
+      font-weight: 600;
+      color: var(--ink-primary);
+      text-wrap: balance;
+      overflow-wrap: break-word;
+      min-width: 0;
+    }
+
+    .json-editor {
+      width: 100%;
+      min-height: 260px;
+      max-height: 46dvh;
+      padding: var(--space-3);
+      border-radius: var(--radius-control);
+      border: 1px solid var(--border-control);
+      background-color: var(--bg-well);
+      color: var(--ink-primary);
+      font-family: var(--font-mono);
+      font-size: 0.78125rem;
+      line-height: 1.5;
+      resize: vertical;
+      transition: border-color var(--dur-fast) var(--ease-out);
+    }
+
+    .json-editor[aria-invalid="true"] {
+      border-color: var(--status-danger);
+    }
+
+    .json-editor[aria-invalid="true"]:focus-visible {
+      outline-color: var(--status-danger);
+    }
+
+    .modal-error {
+      margin: 0;
+      min-height: 1lh;
+      font-size: 0.78125rem;
+      color: var(--status-danger-ink);
+    }
+
+    .modal-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-2);
+      flex-wrap: wrap;
+    }
+
+    .modal-foot-group {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      flex-wrap: wrap;
+    }
+
+    .field-error {
+      margin: var(--space-1) 0 0 0;
+      min-height: 1lh;
+      font-size: 0.75rem;
+      color: var(--status-danger-ink);
+    }
+
+    /* Pointer-fine hover gating (Emil & Jakub) */
+    @media (hover: hover) and (pointer: fine) {
+      .icon-btn:hover:not(:disabled),
+      .btn-secondary:hover:not(:disabled),
+      .test-pulse-btn:hover:not(:disabled),
+      .auto-toggle-chip:hover:not(:disabled) {
+        background-color: var(--bg-well);
+        border-color: var(--border-strong);
+      }
+
+      .hook-toggle:hover:not(:disabled) {
+        background-color: var(--bg-well);
+      }
+
+      .text-input:hover:not(:disabled),
+      .profile-select:hover:not(:disabled),
+      .json-editor:hover:not(:disabled) {
+        border-color: var(--border-strong);
+      }
+
+      .nav-tab:hover:not([aria-selected="true"]) {
+        color: var(--ink-primary);
+      }
+
+      .preset-btn:hover:not([aria-pressed="true"]) {
+        border-color: var(--border-strong);
+        color: var(--ink-primary);
+      }
+
+      .ticker-step:hover:not(:disabled) {
+        background-color: var(--bg-well-hover);
+        color: var(--ink-primary);
+      }
+
+      .btn-primary:hover:not(:disabled) {
+        background-color: var(--accent-fill-hover);
+      }
+
+      .btn-ghost-danger:hover:not(:disabled) {
+        background-color: var(--status-danger-bg);
+      }
+
+      .chip-remove:hover:not(:disabled) {
+        background-color: var(--status-danger-bg);
+        color: var(--status-danger-ink);
+      }
+
+      .toast-undo:hover,
+      .toast-dismiss:hover {
+        opacity: 0.85;
+      }
+
+      .sandbox-resizer:hover::before {
+        background-color: var(--accent-signal);
+        transform: scaleX(2);
+      }
+
+      .sandbox-resizer:hover::after {
+        background-color: var(--accent-signal);
+        opacity: 1;
+      }
+    }
+
+    /* Stack right scroll sandbox cleanly on medium/narrow viewports */
+    @media (max-width: 960px) {
+      .settings-shell {
+        grid-template-columns: 212px minmax(0, 1fr);
+        grid-template-rows: auto minmax(0, 1fr) auto auto;
+      }
+
+      .sandbox-resizer {
+        display: none;
+      }
+
+      .sandbox-rail {
+        grid-column: 1 / -1;
+        grid-row: 3;
+        border-top: 1px solid var(--border-hairline);
+        max-height: none;
+      }
+
+      .scroll-test-textarea {
+        min-height: 180px;
+        height: 180px;
+        flex: none;
+      }
+
+      .shell-footer {
+        grid-row: 4;
+      }
+    }
+
+    /* Content-driven responsive layout (safe down to 320px and 200% zoom) */
+    @media (max-width: 780px) {
+      .app-frame {
+        padding: var(--space-2);
+        justify-content: flex-start;
+      }
+
+      .settings-shell {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+        min-height: auto;
+      }
+
+      .shell-header {
+        padding: var(--space-3) var(--space-4);
+        flex-wrap: wrap;
+        gap: var(--space-3);
+      }
+
+      .nav-rail {
+        grid-column: 1;
+        grid-row: 2;
+        border-inline-end: none;
+        border-bottom: 1px solid var(--border-hairline);
+        padding: var(--space-2) var(--space-3);
+        gap: var(--space-2);
+      }
+
+      .nav-list {
+        flex-direction: row;
+        overflow-x: auto;
+        padding-inline-end: var(--space-4);
+      }
+
+      .nav-indicator {
+        display: none;
+      }
+
+      .nav-tab {
+        width: auto;
+        height: 36px;
+        padding: 0 var(--space-3);
+      }
+
+      .nav-tab[aria-selected="true"] {
+        background-color: var(--accent-soft);
+      }
+
+      .preset-box {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+      }
+
+      .preset-row {
+        flex: 0 1 auto;
+      }
+
+      .content-pane {
+        grid-column: 1;
+        grid-row: 3;
+        padding: var(--space-4);
+        max-height: none;
+      }
+
+      .sandbox-rail {
+        grid-column: 1;
+        grid-row: 4;
+      }
+
+      .setting-row {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+
+      .setting-control {
+        width: 100%;
+        justify-content: flex-start;
+        flex-wrap: wrap;
+      }
+
+      .ticker-wrap {
+        align-items: flex-start;
+      }
+
+      .profile-controls {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      .shell-footer {
+        grid-row: 5;
+        padding: var(--space-3) var(--space-4);
+        flex-wrap: wrap;
+      }
+
+      .footer-actions {
+        width: 100%;
+        justify-content: flex-start;
+      }
+
+      /* Prevent iOS Safari input auto-zoom below 16px */
+      .text-input,
+      .profile-select,
+      .json-editor,
+      .ticker-input,
+      .scroll-test-textarea {
+        font-size: 1rem;
+      }
+    }
+
+    /* Reduced motion: drop spatial translation, keep opacity/color state feedback */
+    @media (prefers-reduced-motion: reduce) {
+      .nav-indicator,
+      .segmented-thumb,
+      .switch-thumb,
+      .hook-toggle-thumb,
+      .hook-toggle-icon,
+      .ticker-reel,
+      .ticker-meter-fill {
+        transition-duration: 0.01ms !important;
+      }
+      .modal-card,
+      .toast {
+        transform: none !important;
+        transition: opacity var(--dur-fast) var(--ease-out), visibility var(--dur-fast) !important;
+      }
+      .modal-backdrop {
+        transition: opacity var(--dur-fast) var(--ease-out), visibility var(--dur-fast) !important;
+      }
+      .hook-toggle:active,
+      .hook-toggle:active .hook-toggle-thumb,
+      .icon-btn:active,
+      .nav-tab:active,
+      .preset-btn:active,
+      .segmented-btn:active,
+      .switch-btn:active,
+      .ticker-step:active,
+      .btn-secondary:active,
+      .btn-primary:active,
+      .btn-ghost-danger:active,
+      .test-pulse-btn:active,
+      .auto-toggle-chip:active,
+      .chip-remove:active,
+      .toast-undo:active,
+      .toast-dismiss:active {
+        transform: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-frame" id="app-frame">
+    <div class="settings-shell">
+      <!-- Header -->
+      <header class="shell-header">
+        <div class="brand-cluster">
+          <div class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <linearGradient id="ssbTile" x1="0" y1="0" x2="0" y2="64" gradientUnits="userSpaceOnUse">
+                  <stop offset="0" stop-color="#EDE6DC" />
+                  <stop offset="1" stop-color="#D3C8BA" />
+                </linearGradient>
+                <radialGradient id="ssbDrop" cx="30" cy="24" r="14" gradientUnits="userSpaceOnUse">
+                  <stop offset="0" stop-color="#B42238" />
+                  <stop offset="0.6" stop-color="#7A0E1A" />
+                  <stop offset="1" stop-color="#46040D" />
+                </radialGradient>
+              </defs>
+              <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#ssbTile)" stroke="#B7AA99" stroke-opacity="0.45" />
+              <rect x="19" y="10" width="26" height="44" rx="13" fill="#FBF8F3" stroke="#C9BDAE" stroke-width="1.2" />
+              <rect x="27" y="15" width="10" height="17" rx="5" fill="#E6DDD2" />
+              <path d="M32 18.5C33.4 20.8 35.6 23 35.6 26.2A3.6 3.6 0 0 1 28.4 26.2C28.4 23 30.6 20.8 32 18.5Z" fill="url(#ssbDrop)" />
+              <line x1="29.8" y1="35" x2="29.8" y2="46" stroke="#7A0E1A" stroke-opacity="0.55" stroke-width="1.6" stroke-linecap="round" />
+              <line x1="34.2" y1="33.5" x2="34.2" y2="48" stroke="#7A0E1A" stroke-opacity="0.55" stroke-width="1.6" stroke-linecap="round" />
+            </svg>
+          </div>
+          <div class="brand-text">
+            <h1 class="brand-title">SmoothScrollInBlood</h1>
+            <p class="brand-path" title="%APPDATA%\SmoothScrollInBlood\config.json">%APPDATA%\SmoothScrollInBlood\config.json</p>
+          </div>
+        </div>
+
+        <div class="header-actions">
+          <button
+            type="button"
+            id="btn-hook-pause"
+            class="hook-toggle"
+            role="switch"
+            aria-checked="true"
+            title="Simulate hook pause state in preview"
+          >
+            <svg class="hook-toggle-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M18.36 6.64a9 9 0 1 1-12.73 0" />
+              <line x1="12" y1="2" x2="12" y2="12" />
+            </svg>
+            <span class="hook-toggle-label">Smoothing</span>
+            <span class="hook-toggle-track" aria-hidden="true">
+              <span class="hook-toggle-thumb"></span>
+            </span>
+            <span class="hook-toggle-state" id="hook-status-label">On</span>
+          </button>
+
+          <button
+            type="button"
+            id="btn-open-json"
+            class="icon-btn"
+            aria-label="Inspect or import config.json"
+            title="Inspect config.json"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="16 18 22 12 16 6" />
+              <polyline points="8 6 2 12 8 18" />
+            </svg>
+          </button>
+
+          <button
+            type="button"
+            id="btn-theme"
+            class="icon-btn"
+            aria-label="Switch color theme"
+            title="Switch color theme"
+          >
+            <svg id="theme-icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display: none;">
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+            </svg>
+            <svg id="theme-icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- Left Navigation Rail -->
+      <nav class="nav-rail" aria-label="Settings sections">
+        <div class="nav-list" role="tablist" aria-orientation="vertical" id="nav-tablist">
+          <div class="nav-indicator" id="nav-indicator" aria-hidden="true"></div>
+
+          <button type="button" class="nav-tab" role="tab" id="tab-feel" aria-controls="panel-feel" aria-selected="true" tabindex="0" data-panel="feel">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 17c4 0 5-10 9-10s5 10 9 10" />
+            </svg>
+            <span>Feel &amp; Motion</span>
+          </button>
+
+          <button type="button" class="nav-tab" role="tab" id="tab-accel" aria-controls="panel-accel" aria-selected="false" tabindex="-1" data-panel="accel">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z" />
+            </svg>
+            <span>Acceleration</span>
+            <span class="nav-badge" id="badge-accel">Off</span>
+          </button>
+
+          <button type="button" class="nav-tab" role="tab" id="tab-input" aria-controls="panel-input" aria-selected="false" tabindex="-1" data-panel="input">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="6" y="3" width="12" height="18" rx="6" />
+              <line x1="12" y1="7" x2="12" y2="11" />
+            </svg>
+            <span>Input Rules</span>
+          </button>
+
+          <button type="button" class="nav-tab" role="tab" id="tab-apps" aria-controls="panel-apps" aria-selected="false" tabindex="-1" data-panel="apps">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="3" width="7" height="7" rx="1.5" />
+              <rect x="14" y="3" width="7" height="7" rx="1.5" />
+              <rect x="3" y="14" width="7" height="7" rx="1.5" />
+              <rect x="14" y="14" width="7" height="7" rx="1.5" />
+            </svg>
+            <span>Applications</span>
+            <span class="nav-badge" id="badge-apps">12</span>
+          </button>
+        </div>
+
+        <div class="preset-box" aria-label="Quick feel presets">
+          <p class="preset-heading">Feel presets</p>
+          <div class="preset-row">
+            <button type="button" class="preset-btn" data-preset="crisp" aria-pressed="false">
+              <svg class="btn-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+              </svg>
+              <span>Crisp</span>
+            </button>
+            <button type="button" class="preset-btn" data-preset="default" aria-pressed="true">
+              <svg class="btn-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="4" y1="12" x2="20" y2="12" />
+                <circle cx="12" cy="12" r="3" />
+              </svg>
+              <span>Balanced</span>
+            </button>
+            <button type="button" class="preset-btn" data-preset="glide" aria-pressed="false">
+              <svg class="btn-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M2 12c3-4 6-4 9 0s6 4 9 0" />
+              </svg>
+              <span>Glide</span>
+            </button>
+          </div>
+        </div>
+      </nav>
+
+      <!-- Main Settings Content -->
+      <main class="content-pane" id="content-pane">
+        <!-- PANEL 1: Feel & Motion -->
+        <section class="panel-section is-active" id="panel-feel" role="tabpanel" aria-labelledby="tab-feel">
+          <div class="section-head">
+            <h2 class="section-title">Feel &amp; Motion</h2>
+            <p class="section-desc">Tune how each coarse mouse-wheel notch eases into fine deltas. Use the Scroll sandbox on the right at any time to feel your changes live.</p>
+          </div>
+
+          <!-- Live Easing Curve -->
+          <div class="glide-stage">
+            <div class="curve-box">
+              <div class="curve-header">
+                <span class="curve-label" id="curve-readout-name">Smooth</span>
+                <span class="curve-formula" id="curve-readout-formula">Even glide</span>
+              </div>
+              <div class="curve-svg-wrap">
+                <svg class="curve-svg" viewBox="0 0 260 96" aria-label="Easing curve plot">
+                  <line class="curve-grid-line" x1="8" y1="88" x2="252" y2="88" />
+                  <line class="curve-grid-line" x1="8" y1="48" x2="252" y2="48" opacity="0.5" />
+                  <line class="curve-grid-line" x1="8" y1="8" x2="252" y2="8" opacity="0.5" />
+                  <path class="curve-path-bg" d="M 8 88 L 252 8" />
+                  <path class="curve-path" id="curve-svg-path" d="M 8 88 C 80 8, 170 8, 252 8" />
+                  <circle class="curve-dot" id="curve-svg-dot" cx="8" cy="88" r="4.5" />
+                </svg>
+              </div>
+            </div>
+          </div>
+
+          <div class="setting-group">
+            <h3 class="group-title">Easing &amp; distance</h3>
+            <div class="setting-list">
+              <!-- curve -->
+              <div class="setting-row" data-field="curve">
+                <div class="setting-copy">
+                  <span class="setting-label" id="lbl-curve">
+                    Easing feel
+                    <span class="modified-pip" title="Modified from default" aria-hidden="true"></span>
+                    <span class="sr-only modified-sr"></span>
+                  </span>
+                  <p class="setting-hint">Controls how each scroll notch slows down to a stop.</p>
+                </div>
+                <div class="setting-control">
+                  <div class="segmented" role="radiogroup" aria-labelledby="lbl-curve" id="curve-segmented">
+                    <div class="segmented-thumb" id="curve-thumb" aria-hidden="true"></div>
+                    <button type="button" class="segmented-btn" role="radio" aria-checked="true" tabindex="0" data-curve="CubicOut">
+                      <svg class="btn-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                        <path d="M4 18C8 8 14 6 20 6" />
+                      </svg>
+                      <span>Smooth</span>
+                    </button>
+                    <button type="button" class="segmented-btn" role="radio" aria-checked="false" tabindex="-1" data-curve="QuintOut">
+                      <svg class="btn-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                        <path d="M4 18C6 6 12 6 20 6" />
+                      </svg>
+                      <span>Soft</span>
+                    </button>
+                    <button type="button" class="segmented-btn" role="radio" aria-checked="false" tabindex="-1" data-curve="ExpoOut">
+                      <svg class="btn-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                        <path d="M4 18C5 6 8 6 20 6" />
+                      </svg>
+                      <span>Snappy</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- step_size -->
+              <div class="setting-row" data-field="step_size">
+                <div class="setting-copy">
+                  <span class="setting-label" id="lbl-step_size">
+                    Step size
+                    <span class="modified-pip" title="Modified from default" aria-hidden="true"></span>
+                    <span class="sr-only modified-sr"></span>
+                  </span>
+                  <p class="setting-hint">Total wheel units emitted per physical notch (standard Windows notch is 120).</p>
+                </div>
+                <div class="setting-control" id="mount-step_size"></div>
+              </div>
+
+              <!-- animation_ms -->
+              <div class="setting-row" data-field="animation_ms">
+                <div class="setting-copy">
+                  <span class="setting-label" id="lbl-animation_ms">
+                    Animation duration
+                    <span class="modified-pip" title="Modified from default" aria-hidden="true"></span>
+                    <span class="sr-only modified-sr"></span>
+                  </span>
+                  <p class="setting-hint">Time over which each notch eases out. Shorter values feel snappier.</p>
+                </div>
+                <div class="setting-control" id="mount-animation_ms"></div>
+              </div>
+
+              <!-- tick_hz -->
+              <div class="setting-row" data-field="tick_hz">
+                <div class="setting-copy">
+                  <span class="setting-label" id="lbl-tick_hz">
+                    Tick rate
+                    <span class="modified-pip" title="Modified from default" aria-hidden="true"></span>
+                    <span class="sr-only modified-sr"></span>
+                  </span>
+                  <p class="setting-hint">Auto matches your active monitor refresh rate (falls back to 120&nbsp;Hz).</p>
+                </div>
+                <div class="setting-control">
+                  <button type="button" class="auto-toggle-chip" id="btn-tick-auto" aria-pressed="true">
+                    <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="2" y="3" width="20" height="14" rx="2" />
+                      <line x1="8" y1="21" x2="16" y2="21" />
+                      <line x1="12" y1="17" x2="12" y2="21" />
+                    </svg>
+                    <span>Auto</span>
+                  </button>
+                  <div id="mount-tick_hz"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="setting-group">
+            <h3 class="group-title">Direction &amp; axes</h3>
+            <div class="setting-list">
+              <!-- smooth_horizontal -->
+              <div class="setting-row" data-field="smooth_horizontal">
+                <div class="setting-copy">
+                  <label class="setting-label" for="sw-smooth_horizontal">
+                    Smooth horizontal wheel
+                    <span class="modified-pip" title="Modified from default" aria-hidden="true"></span>
+                    <span class="sr-only modified-sr"></span>
+                  </label>
+                  <p class="setting-hint">Apply the same easing queue to tilt-wheel and horizontal scroll notches.</p>
+                </div>
+                <div class="setting-control">
+                  <button type="button" role="switch" id="sw-smooth_horizontal" class="switch-btn" aria-checked="true" data-bool="smooth_horizontal">
+                    <span class="switch-thumb" aria-hidden="true"></span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- reverse_cancels -->
+              <div class="setting-row" data-field="reverse_cancels">
+                <div class="setting-copy">
+                  <label class="setting-label" for="sw-reverse_cancels">
+                    Cancel momentum on reverse
+                    <span class="modified-pip" title="Modified from default" aria-hidden="true"></span>
+                    <span class="sr-only modified-sr"></span>
+                  </label>
+                  <p class="setting-hint">Immediately clears opposing active pulses when you reverse scroll direction.</p>
+                </div>
+                <div class="setting-control">
+                  <button type="button" role="switch" id="sw-reverse_cancels" class="switch-btn" aria-checked="true" data-bool="reverse_cancels">
+                    <span class="switch-thumb" aria-hidden="true"></span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- PANEL 2: Acceleration -->
+        <section class="panel-section" id="panel-accel" role="tabpanel" aria-labelledby="tab-accel">
+          <div class="section-head">
+            <h2 class="section-title">Acceleration</h2>
+            <p class="section-desc">Boost travel distance automatically when you flick consecutive notches rapidly within a short time window.</p>
+          </div>
+
+          <div class="setting-group">
+            <div class="setting-list">
+              <!-- accel_enabled -->
+              <div class="setting-row" data-field="accel_enabled">
+                <div class="setting-copy">
+                  <label class="setting-label" for="sw-accel_enabled">
+                    Enable rapid-flick acceleration
+                    <span class="modified-pip" title="Modified from default" aria-hidden="true"></span>
+                    <span class="sr-only modified-sr"></span>
+                  </label>
+                  <p class="setting-hint">Scales consecutive notches up to your maximum multiplier for long pages.</p>
+                </div>
+                <div class="setting-control">
+                  <button type="button" role="switch" id="sw-accel_enabled" class="switch-btn" aria-checked="false" data-bool="accel_enabled">
+                    <span class="switch-thumb" aria-hidden="true"></span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- accel_max_multiplier -->
+              <div class="setting-row" data-field="accel_max_multiplier" id="row-accel_max_multiplier">
+                <div class="setting-copy">
+                  <span class="setting-label" id="lbl-accel_max_multiplier">
+                    Maximum multiplier
+                    <span class="modified-pip" title="Modified from default" aria-hidden="true"></span>
+                    <span class="sr-only modified-sr"></span>
+                  </span>
+                  <p class="setting-hint">Upper cap applied to step distance during fast consecutive flicks (1.0&times; to 8.0&times;).</p>
+                </div>
+                <div class="setting-control" id="mount-accel_max_multiplier"></div>
+              </div>
+
+              <!-- accel_window_ms -->
+              <div class="setting-row" data-field="accel_window_ms" id="row-accel_window_ms">
+                <div class="setting-copy">
+                  <span class="setting-label" id="lbl-accel_window_ms">
+                    Flick detection window
+                    <span class="modified-pip" title="Modified from default" aria-hidden="true"></span>
+                    <span class="sr-only modified-sr"></span>
+                  </span>
+                  <p class="setting-hint">Maximum interval between notches that counts as a continuous rapid flick.</p>
+                </div>
+                <div class="setting-control" id="mount-accel_window_ms"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- PANEL 3: Input Rules -->
+        <section class="panel-section" id="panel-input" role="tabpanel" aria-labelledby="tab-input">
+          <div class="section-head">
+            <h2 class="section-title">Input Rules</h2>
+            <p class="section-desc">Decide which hardware streams, modifier chords, and fullscreen sessions bypass smoothing completely.</p>
+          </div>
+
+          <div class="setting-group">
+            <h3 class="group-title">High-resolution &amp; touchpad passthrough</h3>
+            <div class="setting-list">
+              <!-- pass_fine_deltas -->
+              <div class="setting-row" data-field="pass_fine_deltas">
+                <div class="setting-copy">
+                  <label class="setting-label" for="sw-pass_fine_deltas">
+                    Pass fine deltas untouched
+                    <span class="modified-pip" title="Modified from default" aria-hidden="true"></span>
+                    <span class="sr-only modified-sr"></span>
+                  </label>
+                  <p class="setting-hint">Keep precision touchpads and high-resolution wheels native without double-smoothing.</p>
+                </div>
+                <div class="setting-control">
+                  <button type="button" role="switch" id="sw-pass_fine_deltas" class="switch-btn" aria-checked="true" data-bool="pass_fine_deltas">
+                    <span class="switch-thumb" aria-hidden="true"></span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- fine_stream_window_ms -->
+              <div class="setting-row" data-field="fine_stream_window_ms" id="row-fine_stream_window_ms">
+                <div class="setting-copy">
+                  <span class="setting-label" id="lbl-fine_stream_window_ms">
+                    Fine-stream hysteresis window
+                    <span class="modified-pip" title="Modified from default" aria-hidden="true"></span>
+                    <span class="sr-only modified-sr"></span>
+                  </span>
+                  <p class="setting-hint">Passes subsequent 120-unit deltas within this burst window (0&nbsp;ms disables hysteresis).</p>
+                </div>
+                <div class="setting-control" id="mount-fine_stream_window_ms"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="setting-group">
+            <h3 class="group-title">Modifiers &amp; fullscreen</h3>
+            <div class="setting-list">
+              <!-- pass_ctrl_wheel -->
+              <div class="setting-row" data-field="pass_ctrl_wheel">
+                <div class="setting-copy">
+                  <label class="setting-label" for="sw-pass_ctrl_wheel">
+                    Pass Ctrl+Wheel untouched
+                    <span class="modified-pip" title="Modified from default" aria-hidden="true"></span>
+                    <span class="sr-only modified-sr"></span>
+                  </label>
+                  <p class="setting-hint">Preserves instant zoom in browsers, editors, and design tools.</p>
+                </div>
+                <div class="setting-control">
+                  <button type="button" role="switch" id="sw-pass_ctrl_wheel" class="switch-btn" aria-checked="true" data-bool="pass_ctrl_wheel">
+                    <span class="switch-thumb" aria-hidden="true"></span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- pass_shift_wheel -->
+              <div class="setting-row" data-field="pass_shift_wheel">
+                <div class="setting-copy">
+                  <label class="setting-label" for="sw-pass_shift_wheel">
+                    Pass Shift+Wheel untouched
+                    <span class="modified-pip" title="Modified from default" aria-hidden="true"></span>
+                    <span class="sr-only modified-sr"></span>
+                  </label>
+                  <p class="setting-hint">Bypasses smoothing when holding Shift for horizontal panning.</p>
+                </div>
+                <div class="setting-control">
+                  <button type="button" role="switch" id="sw-pass_shift_wheel" class="switch-btn" aria-checked="false" data-bool="pass_shift_wheel">
+                    <span class="switch-thumb" aria-hidden="true"></span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- exclude_fullscreen -->
+              <div class="setting-row" data-field="exclude_fullscreen">
+                <div class="setting-copy">
+                  <label class="setting-label" for="sw-exclude_fullscreen">
+                    Auto-exclude fullscreen apps
+                    <span class="modified-pip" title="Modified from default" aria-hidden="true"></span>
+                    <span class="sr-only modified-sr"></span>
+                  </label>
+                  <p class="setting-hint">Automatically bypasses Direct3D fullscreen games and busy presentation states.</p>
+                </div>
+                <div class="setting-control">
+                  <button type="button" role="switch" id="sw-exclude_fullscreen" class="switch-btn" aria-checked="true" data-bool="exclude_fullscreen">
+                    <span class="switch-thumb" aria-hidden="true"></span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- PANEL 4: Applications -->
+        <section class="panel-section" id="panel-apps" role="tabpanel" aria-labelledby="tab-apps">
+          <div class="section-head">
+            <h2 class="section-title">Applications</h2>
+            <p class="section-desc">Exclude apps that already scroll smoothly, or define per-application overrides. Exclusions always take precedence over profiles.</p>
+          </div>
+
+          <div class="setting-group">
+            <h3 class="group-title">Excluded processes</h3>
+            <div class="app-toolbar">
+              <input
+                type="text"
+                id="input-exclude-exe"
+                class="text-input"
+                placeholder="notepad.exe"
+                aria-label="Executable name to exclude"
+                aria-describedby="exclude-error"
+              />
+              <button type="button" class="btn-secondary" id="btn-add-exclude">
+                <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" />
+                  <line x1="5.6" y1="5.6" x2="18.4" y2="18.4" />
+                </svg>
+                <span>Add exclusion</span>
+              </button>
+            </div>
+            <p class="field-error" id="exclude-error" role="alert"></p>
+            <div class="chip-grid" id="excluded-chips" aria-label="Excluded applications list"></div>
+          </div>
+
+          <div class="setting-group">
+            <h3 class="group-title">Per-application profiles</h3>
+            <div class="app-toolbar">
+              <input
+                type="text"
+                id="input-profile-exe"
+                class="text-input"
+                placeholder="explorer.exe"
+                aria-label="Executable name for custom profile"
+                aria-describedby="profile-error"
+              />
+              <button type="button" class="btn-secondary" id="btn-add-profile">
+                <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <line x1="12" y1="5" x2="12" y2="19" />
+                  <line x1="5" y1="12" x2="19" y2="12" />
+                </svg>
+                <span>Add profile</span>
+              </button>
+            </div>
+            <p class="field-error" id="profile-error" role="alert"></p>
+            <div class="profile-list" id="profile-list"></div>
+          </div>
+        </section>
+      </main>
+
+      <!-- Drag-resize handle for right scroll sandbox -->
+      <div
+        class="sandbox-resizer"
+        id="sandbox-resizer"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize scroll sandbox sidebar"
+        aria-valuemin="220"
+        aria-valuemax="520"
+        aria-valuenow="320"
+        tabindex="0"
+        title="Drag to resize, or double-click to reset width"
+      ></div>
+
+      <!-- Persistent Right Scroll Sandbox (visible on all pages) -->
+      <aside class="sandbox-rail" aria-label="Scroll test sandbox">
+        <div class="scroll-test-head">
+          <label class="scroll-test-title" for="scroll-test-pad">Scroll sandbox</label>
+          <div class="sandbox-head-actions">
+            <button type="button" class="test-pulse-btn" id="btn-test-top" title="Jump back to top">
+              <svg class="btn-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="5" y1="4" x2="19" y2="4" />
+                <polyline points="17 13 12 8 7 13" />
+                <line x1="12" y1="8" x2="12" y2="20" />
+              </svg>
+              <span>Top</span>
+            </button>
+            <button type="button" class="test-pulse-btn" id="btn-test-pulse">
+              <svg class="btn-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="6 4 20 12 6 20 6 4" />
+              </svg>
+              <span>Test pulse</span>
+            </button>
+          </div>
+        </div>
+        <textarea
+          id="scroll-test-pad"
+          class="scroll-test-textarea"
+          readonly
+          aria-label="Long scroll test text area; use mouse wheel, drag scrollbar, or press Up and Down arrow keys to test your current settings"
+        >Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.
+
+Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.
+
+Curabitur pretium tincidunt lacus. Nulla gravida orci a odio. Nullam varius, turpis et commodo pharetra, est eros bibendum elit, nec luctus magna felis sollicitudin mauris. Integer in mauris eu nibh euismod gravida.
+
+Duis ac tellus et risus vulputate vehicula. Donec lobortis risus a elit. Etiam tempor. Ut ullamcorper, ligula eu tempor congue, eros est euismod turpis, id tincidunt sapien risus a quam. Maecenas fermentum consequat mi.
+
+Donec fermentum. Pellentesque malesuada nulla a mi. Duis sapien sem, aliquet nec, commodo eget, consequat quis, neque. Aliquam faucibus, elit ut dictum aliquet, felis nisl adipiscing sapien, sed malesuada diam lacus eget erat.
+
+Cras mollis scelerisque nunc. Nullam arcu. Aliquam consequat. Curabitur augue lorem, dapibus quis, laoreet et, pretium ac, nisi. Aenean magna nisl, mollis quis, molestie eu, feugiat in, orci. In hac habitasse platea dictumst.
+
+Pellentesque habitant morbi tristique senectus et netus et malesuada fames ac turpis egestas. Vestibulum tortor quam, feugiat vitae, ultricies eget, tempor sit amet, ante. Donec eu libero sit amet quam egestas semper.
+
+Aenean ultricies mi vitae est. Mauris placerat eleifend leo. Quisque sit amet est et sapien ullamcorper pharetra. Vestibulum erat wisi, condimentum sed, commodo vitae, ornare sit amet, wisi.
+
+Aenean fermentum, elit eget tincidunt condimentum, eros ipsum rutrum orci, sagittis tempus lacus enim ac dui. Donec non enim in turpis pulvinar facilisis. Ut felis. Praesent dapibus, neque id cursus faucibus, tortor neque egestas augue.
+
+Eu vulputate magna eros eu erat. Aliquam erat volutpat. Nam dui mi, tincidunt quis, accumsan porttitor, facilisis luctus, metus. Phasellus ultrices nulla quis nibh. Quisque a lectus.
+
+Donec consectetuer ligula vulputate sem tristique cursus. Nam nulla quam, gravida non, commodo a, sodales sit amet, nisi. Pellentesque fermentum dolor. Aliquam quam lectus, facilisis auctor, ultrices ut, elementum vulputate, nunc.
+
+Sed adipiscing ornare risus. Morbi est est, blandit sit amet, sagittis vel, euismod vel, velit. Pellentesque egestas sem. Suspendisse commodo ullamcorper magna. Ut aliquam sollicitudin leo.
+
+Cras iaculis ultricies nulla. Donec quis dui at dolor tempor interdum. Vivamus molestie gravida turpis. Fusce lobortis lorem at ipsum semper sagittis. Nam convallis pellentesque nisl.
+
+Integer malesuada commodo nulla. Phasellus in felis. Ut ullamcorper, ligula eu tempor congue, eros est euismod turpis, id tincidunt sapien risus a quam. Maecenas fermentum consequat mi.
+
+Suspendisse potenti. Sed egestas, ante et vulputate volutpat, eros pede semper est, vitae luctus metus libero eu augue. Morbi purus libero, faucibus adipiscing, commodo quis, gravida id, est.
+
+Sed lectus. Praesent elementum hendrerit tortor. Sed semper lorem at felis. Vestibulum volutpat, lacus a ultrices sagittis, mi neque euismod dui, eu pulvinar nunc sapien ornare nisl.
+
+Phasellus pede arcu, dapibus eu, fermentum et, dapibus sed, urna. Morbi interdum mollis sapien. Sed ac risus. Phasellus lacinia, magna a ullamcorper laoreet, lectus arcu pulvinar risus, vitae facilisis libero dolor a purus.
+
+Sed vel lacus. Mauris nibh felis, adipiscing varius, adipiscing in, lacinia vel, tellus. Suspendisse ac urna. Etiam pellentesque mauris ut lectus. Nunc tellus ante, mattis eget, gravida vitae, ultricies ac, leo.</textarea>
+        <div class="scroll-track-hint">
+          <span id="sandbox-feel-summary">Smooth, 160&nbsp;ms</span>
+          <span id="test-emitted-readout">0&nbsp;units</span>
+        </div>
+      </aside>
+
+      <!-- Footer -->
+      <footer class="shell-footer">
+        <div class="footer-left">
+          <span class="dirty-status" id="dirty-status" role="status" aria-live="polite">Browser preview</span>
+        </div>
+        <div class="footer-actions">
+          <button type="button" class="btn-ghost-danger" id="btn-reset" data-confirming="false">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="1 4 1 10 7 10" />
+              <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
+            </svg>
+            <span id="btn-reset-label">Reset defaults</span>
+          </button>
+          <button type="button" class="btn-secondary" id="btn-download-json">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="7 10 12 15 17 10" />
+              <line x1="12" y1="15" x2="12" y2="3" />
+            </svg>
+            <span>Export JSON</span>
+          </button>
+          <button type="button" class="btn-primary" id="btn-save">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="20 6 9 17 4 12" />
+            </svg>
+            <span id="btn-save-label">Save preview</span>
+          </button>
+        </div>
+      </footer>
+    </div>
+  </div>
+
+  <!-- Toast region for Undo / clipboard / errors -->
+  <div class="toast-region" aria-live="polite">
+    <div class="toast" id="toast" role="status">
+      <span id="toast-message"></span>
+      <button type="button" class="toast-undo" id="toast-undo-btn" style="display: none;">
+        <svg class="btn-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="9 14 4 9 9 4" />
+          <path d="M20 20v-7a4 4 0 0 0-4-4H4" />
+        </svg>
+        <span>Undo</span>
+      </button>
+      <button type="button" class="toast-dismiss" id="toast-dismiss-btn" aria-label="Dismiss notification" style="display: none;">
+        <svg class="btn-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="18" y1="6" x2="6" y2="18" />
+          <line x1="6" y1="6" x2="18" y2="18" />
+        </svg>
+        <span>Dismiss</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Config JSON Modal -->
+  <div class="modal-backdrop" id="json-modal" role="dialog" aria-modal="true" aria-labelledby="json-modal-title" aria-hidden="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 class="modal-title" id="json-modal-title">config.json</h2>
+        <button type="button" class="icon-btn" id="btn-close-json" aria-label="Close config.json inspector">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+      <textarea id="json-editor" class="json-editor" spellcheck="false" aria-label="JSON configuration source" aria-describedby="json-error"></textarea>
+      <p class="modal-error" id="json-error" role="alert"></p>
+      <div class="modal-foot">
+        <div class="modal-foot-group">
+          <button type="button" class="btn-secondary" id="btn-copy-json">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="9" y="9" width="13" height="13" rx="2" />
+              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+            </svg>
+            <span>Copy JSON</span>
+          </button>
+        </div>
+        <div class="modal-foot-group">
+          <button type="button" class="btn-secondary" id="btn-cancel-json">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+            <span>Cancel</span>
+          </button>
+          <button type="button" class="btn-primary" id="btn-apply-json">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="20 6 9 17 4 12" />
+            </svg>
+            <span>Apply JSON</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      "use strict";
+      document.documentElement.classList.add("js");
+
+      const reduceMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+      function prefersReducedMotion() {
+        return reduceMotionQuery.matches;
+      }
+
+      /* Exact bounds and defaults from src/config.blood */
+      const BOUNDS = {
+        step_size: { min: 1, max: 2400, step: 10, coarse: 60, decimals: 0, unit: "units" },
+        animation_ms: { min: 16, max: 1000, step: 10, coarse: 50, decimals: 0, unit: "ms" },
+        tick_hz: { min: 30, max: 500, step: 10, coarse: 60, decimals: 0, unit: "Hz" },
+        fine_stream_window_ms: { min: 0, max: 2000, step: 25, coarse: 100, decimals: 0, unit: "ms" },
+        accel_max_multiplier: { min: 1.0, max: 8.0, step: 0.1, coarse: 0.5, decimals: 1, unit: "\u00D7" },
+        accel_window_ms: { min: 20, max: 1000, step: 10, coarse: 50, decimals: 0, unit: "ms" },
+      };
+
+      const DEFAULT_EXCLUDED = [
+        "chrome.exe", "msedge.exe", "firefox.exe", "brave.exe",
+        "vivaldi.exe", "opera.exe", "zen.exe", "arc.exe",
+        "code.exe", "cursor.exe", "zed.exe", "devenv.exe",
+      ];
+
+      function makeDefaultConfig() {
+        return {
+          step_size: 120,
+          animation_ms: 160,
+          tick_hz: 0,
+          curve: "CubicOut",
+          smooth_horizontal: true,
+          pass_fine_deltas: true,
+          fine_stream_window_ms: 300,
+          pass_ctrl_wheel: true,
+          pass_shift_wheel: false,
+          exclude_fullscreen: true,
+          reverse_cancels: true,
+          accel_enabled: false,
+          accel_max_multiplier: 2.5,
+          accel_window_ms: 120,
+          excluded_apps: [...DEFAULT_EXCLUDED],
+          app_profiles: {},
+        };
+      }
+
+      const PRESETS = {
+        crisp: { step_size: 100, animation_ms: 110, curve: "ExpoOut" },
+        default: { step_size: 120, animation_ms: 160, curve: "CubicOut" },
+        glide: { step_size: 150, animation_ms: 230, curve: "QuintOut" },
+      };
+
+      const CURVE_META = {
+        CubicOut: { label: "Smooth", feel: "Even glide", fn: (t) => 1 - Math.pow(1 - t, 3) },
+        QuintOut: { label: "Soft", feel: "Long coast", fn: (t) => 1 - Math.pow(1 - t, 5) },
+        ExpoOut: {
+          label: "Snappy",
+          feel: "Quick settle",
+          fn: (t) => (t <= 0 ? 0 : t >= 1 ? 1 : (1 - Math.pow(2, -10 * t)) / (1 - Math.pow(2, -10))),
+        },
+      };
+
+      const STORAGE_KEY = "ssb_settings_v1";
+      const DEFAULTS = makeDefaultConfig();
+      const urlParams = new URLSearchParams(window.location.search);
+      const HOST_TOKEN = urlParams.get("token") || "";
+      let hostConnected = false;
+
+      function clamp(val, min, max) {
+        return Math.min(max, Math.max(min, val));
+      }
+
+      function normalizeExe(raw) {
+        return String(raw || "").trim().toLowerCase().replace(/^.*[/\\]/, "");
+      }
+
+      function sanitizeConfig(raw) {
+        const d = makeDefaultConfig();
+        const c = Object.assign({}, d, raw && typeof raw === "object" ? raw : {});
+        const rawStep = Number(c.step_size);
+        c.step_size = Number.isFinite(rawStep)
+          ? clamp(Math.round(rawStep), BOUNDS.step_size.min, BOUNDS.step_size.max)
+          : d.step_size;
+        const rawAnim = Number(c.animation_ms);
+        c.animation_ms = Number.isFinite(rawAnim)
+          ? clamp(Math.round(rawAnim), BOUNDS.animation_ms.min, BOUNDS.animation_ms.max)
+          : d.animation_ms;
+        const rawHz = Math.round(Number(c.tick_hz));
+        c.tick_hz = !Number.isFinite(rawHz) || rawHz <= 0 ? 0 : clamp(rawHz, BOUNDS.tick_hz.min, BOUNDS.tick_hz.max);
+        c.curve = CURVE_META[c.curve] ? c.curve : d.curve;
+        c.smooth_horizontal = Boolean(c.smooth_horizontal);
+        c.pass_fine_deltas = Boolean(c.pass_fine_deltas);
+        const rawFine = Number(c.fine_stream_window_ms);
+        c.fine_stream_window_ms = Number.isFinite(rawFine)
+          ? clamp(Math.round(rawFine), BOUNDS.fine_stream_window_ms.min, BOUNDS.fine_stream_window_ms.max)
+          : d.fine_stream_window_ms;
+        c.pass_ctrl_wheel = Boolean(c.pass_ctrl_wheel);
+        c.pass_shift_wheel = Boolean(c.pass_shift_wheel);
+        c.exclude_fullscreen = Boolean(c.exclude_fullscreen);
+        c.reverse_cancels = Boolean(c.reverse_cancels);
+        c.accel_enabled = Boolean(c.accel_enabled);
+        const rawMult = Number(c.accel_max_multiplier);
+        c.accel_max_multiplier = Number.isFinite(rawMult)
+          ? Math.round(clamp(rawMult, BOUNDS.accel_max_multiplier.min, BOUNDS.accel_max_multiplier.max) * 10) / 10
+          : d.accel_max_multiplier;
+        const rawAccelWin = Number(c.accel_window_ms);
+        c.accel_window_ms = Number.isFinite(rawAccelWin)
+          ? clamp(Math.round(rawAccelWin), BOUNDS.accel_window_ms.min, BOUNDS.accel_window_ms.max)
+          : d.accel_window_ms;
+
+        const seen = new Set();
+        const exList = Array.isArray(c.excluded_apps) ? c.excluded_apps : DEFAULT_EXCLUDED;
+        c.excluded_apps = [];
+        for (const item of exList) {
+          const norm = normalizeExe(item);
+          if (norm && !seen.has(norm)) {
+            seen.add(norm);
+            c.excluded_apps.push(norm);
+          }
+        }
+
+        const profiles = {};
+        if (c.app_profiles && typeof c.app_profiles === "object" && !Array.isArray(c.app_profiles)) {
+          for (const [k, v] of Object.entries(c.app_profiles)) {
+            const norm = normalizeExe(k);
+            if (!norm || !v || typeof v !== "object") continue;
+            const entry = {};
+            if (v.step_size != null && v.step_size !== "") {
+              const ps = Number(v.step_size);
+              if (Number.isFinite(ps)) {
+                entry.step_size = clamp(Math.round(ps), BOUNDS.step_size.min, BOUNDS.step_size.max);
+              }
+            }
+            if (v.animation_ms != null && v.animation_ms !== "") {
+              const pa = Number(v.animation_ms);
+              if (Number.isFinite(pa)) {
+                entry.animation_ms = clamp(Math.round(pa), BOUNDS.animation_ms.min, BOUNDS.animation_ms.max);
+              }
+            }
+            if (v.curve && CURVE_META[v.curve]) {
+              entry.curve = v.curve;
+            }
+            profiles[norm] = entry;
+          }
+        }
+        c.app_profiles = profiles;
+        return c;
+      }
+
+      function loadInitialConfig() {
+        try {
+          const saved = localStorage.getItem(STORAGE_KEY);
+          if (saved) return sanitizeConfig(JSON.parse(saved));
+        } catch (_) { /* ignore storage errors */ }
+        return makeDefaultConfig();
+      }
+
+      let config = loadInitialConfig();
+      let savedSnapshot = JSON.stringify(config);
+      let lastManualTickHz = config.tick_hz > 0 ? config.tick_hz : 120;
+      let isPaused = false;
+      let undoAction = null;
+      let toastTimer = null;
+
+      /* ============================================================
+         ROLLING ODOMETER TICKER COMPONENT
+         - Preserves rightmost digit slots on digit-count changes (90 -> 100)
+         - Fast-tracks during pointer scrub / hold-repeat
+         - Instant (no animation) for keyboard ArrowUp/ArrowDown (Emil §1)
+         ============================================================ */
+      const tickers = new Map();
+
+      function formatTickerValue(val, decimals) {
+        return decimals > 0 ? Number(val).toFixed(decimals) : String(Math.round(val));
+      }
+
+      function makeDigitSlot(initialDigit) {
+        const slot = document.createElement("span");
+        slot.className = "ticker-slot";
+        const reel = document.createElement("span");
+        reel.className = "ticker-reel";
+        for (let d = 0; d <= 9; d++) {
+          const s = document.createElement("span");
+          s.textContent = String(d);
+          reel.appendChild(s);
+        }
+        reel.style.transform = `translateY(${-initialDigit * 22}px)`;
+        slot.appendChild(reel);
+        return { type: "digit", el: slot, reel };
+      }
+
+      function makeSepSlot() {
+        const slot = document.createElement("span");
+        slot.className = "ticker-slot is-sep";
+        slot.textContent = ".";
+        return { type: "sep", el: slot };
+      }
+
+      function createTicker(mountEl, opts) {
+        const {
+          id, label, labelledBy, min, max, step, coarse, decimals = 0, unit = "",
+          value, onChange, disabled = false
+        } = opts;
+
+        const wrap = document.createElement("div");
+        wrap.className = "ticker-wrap";
+
+        const shell = document.createElement("div");
+        shell.className = "ticker" + (disabled ? " is-disabled" : "");
+
+        const btnDec = document.createElement("button");
+        btnDec.type = "button";
+        btnDec.className = "ticker-step";
+        btnDec.setAttribute("aria-label", `Decrease ${label}`);
+        btnDec.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/></svg>`;
+
+        const display = document.createElement("div");
+        display.className = "ticker-display";
+        display.id = id;
+        display.tabIndex = disabled ? -1 : 0;
+        display.setAttribute("role", "spinbutton");
+        if (labelledBy) {
+          display.setAttribute("aria-labelledby", labelledBy);
+        } else {
+          display.setAttribute("aria-label", label);
+        }
+        display.setAttribute("aria-valuemin", String(min));
+        display.setAttribute("aria-valuemax", String(max));
+        if (disabled) display.setAttribute("aria-disabled", "true");
+
+        const digitsEl = document.createElement("span");
+        digitsEl.className = "ticker-digits";
+        digitsEl.setAttribute("aria-hidden", "true");
+
+        const unitEl = document.createElement("span");
+        unitEl.className = "ticker-unit";
+        unitEl.textContent = unit;
+        unitEl.setAttribute("aria-hidden", "true");
+
+        const inputEl = document.createElement("input");
+        inputEl.type = "text";
+        inputEl.inputMode = decimals > 0 ? "decimal" : "numeric";
+        inputEl.className = "ticker-input";
+        inputEl.setAttribute("aria-label", `${label} value`);
+
+        display.append(digitsEl, unitEl, inputEl);
+
+        const btnInc = document.createElement("button");
+        btnInc.type = "button";
+        btnInc.className = "ticker-step";
+        btnInc.setAttribute("aria-label", `Increase ${label}`);
+        btnInc.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>`;
+
+        shell.append(btnDec, display, btnInc);
+
+        const meter = document.createElement("div");
+        meter.className = "ticker-meter";
+        meter.setAttribute("aria-hidden", "true");
+        const meterFill = document.createElement("div");
+        meterFill.className = "ticker-meter-fill";
+        meter.appendChild(meterFill);
+
+        wrap.append(shell, meter);
+        mountEl.innerHTML = "";
+        mountEl.appendChild(wrap);
+
+        let current = clamp(value, min, max);
+        let slots = [];
+
+        function setReelDigit(slotObj, digit, animate) {
+          if (!animate || prefersReducedMotion()) {
+            slotObj.reel.style.transition = "none";
+            slotObj.reel.style.transform = `translateY(${-digit * 22}px)`;
+            void slotObj.reel.offsetHeight;
+            slotObj.reel.style.transition = "";
+          } else {
+            slotObj.reel.style.transform = `translateY(${-digit * 22}px)`;
+          }
+        }
+
+        function renderValue(nextVal, animate = true) {
+          const formatted = formatTickerValue(nextVal, decimals);
+          const chars = Array.from(formatted);
+
+          /* Preserve rightmost slots on integer length change (e.g. 90 <-> 100) */
+          if (slots.length === 0) {
+            for (const ch of chars) {
+              const s = ch === "." ? makeSepSlot() : makeDigitSlot(Number(ch) || 0);
+              digitsEl.appendChild(s.el);
+              slots.push(s);
+            }
+          } else {
+            /* Adjust leading digit count while keeping trailing digits & decimal intact */
+            while (slots.length < chars.length) {
+              const newSlot = makeDigitSlot(0);
+              digitsEl.insertBefore(newSlot.el, digitsEl.firstChild);
+              slots.unshift(newSlot);
+            }
+            while (slots.length > chars.length) {
+              const removed = slots.shift();
+              removed.el.remove();
+            }
+            for (let i = 0; i < chars.length; i++) {
+              const ch = chars[i];
+              if (ch === "." && slots[i].type !== "sep") {
+                const sep = makeSepSlot();
+                digitsEl.replaceChild(sep.el, slots[i].el);
+                slots[i] = sep;
+              } else if (ch !== "." && slots[i].type !== "digit") {
+                const dig = makeDigitSlot(Number(ch) || 0);
+                digitsEl.replaceChild(dig.el, slots[i].el);
+                slots[i] = dig;
+              } else if (slots[i].type === "digit") {
+                setReelDigit(slots[i], Number(ch) || 0, animate);
+              }
+            }
+          }
+
+          display.setAttribute("aria-valuenow", String(nextVal));
+          display.setAttribute("aria-valuetext", unit ? `${formatted}\u00A0${unit}` : formatted);
+          const isDis = shell.classList.contains("is-disabled");
+          btnDec.disabled = isDis || nextVal <= min;
+          btnInc.disabled = isDis || nextVal >= max;
+          const pct = max > min ? (nextVal - min) / (max - min) : 0;
+          meterFill.style.transform = `scaleX(${Math.max(0.03, Math.min(1, pct))})`;
+        }
+
+        function commit(nextRaw, animate = true) {
+          const rounded = decimals > 0
+            ? Math.round(nextRaw * Math.pow(10, decimals)) / Math.pow(10, decimals)
+            : Math.round(nextRaw);
+          const clamped = clamp(rounded, min, max);
+          if (clamped !== current) {
+            current = clamped;
+            renderValue(current, animate);
+            onChange(current);
+          } else {
+            renderValue(current, animate);
+          }
+        }
+
+        /* Hold-to-repeat on step buttons */
+        let holdTimeout = null;
+        let holdInterval = null;
+        function stopHold() {
+          clearTimeout(holdTimeout);
+          clearInterval(holdInterval);
+          holdTimeout = null;
+          holdInterval = null;
+          shell.classList.remove("is-fast-track");
+        }
+
+        function bindStepButton(btn, dir) {
+          btn.addEventListener("pointerdown", (e) => {
+            if (e.button !== 0 || btn.disabled) return;
+            e.preventDefault();
+            const delta = (e.shiftKey ? coarse : step) * dir;
+            commit(current + delta, true);
+            holdTimeout = setTimeout(() => {
+              shell.classList.add("is-fast-track");
+              holdInterval = setInterval(() => {
+                commit(current + delta, true);
+              }, 70);
+            }, 340);
+          });
+          btn.addEventListener("pointerup", stopHold);
+          btn.addEventListener("pointerleave", stopHold);
+          btn.addEventListener("pointercancel", stopHold);
+          btn.addEventListener("keydown", (e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              commit(current + (e.shiftKey ? coarse : step) * dir, false);
+            }
+          });
+        }
+
+        bindStepButton(btnDec, -1);
+        bindStepButton(btnInc, 1);
+
+        /* Direct keyboard spinbutton support (instant update, no animation per Emil §1) */
+        display.addEventListener("keydown", (e) => {
+          if (display.classList.contains("is-editing") || shell.classList.contains("is-disabled")) return;
+          if (e.key === "ArrowUp" || e.key === "ArrowRight") {
+            e.preventDefault();
+            commit(current + (e.shiftKey ? coarse : step), false);
+          } else if (e.key === "ArrowDown" || e.key === "ArrowLeft") {
+            e.preventDefault();
+            commit(current - (e.shiftKey ? coarse : step), false);
+          } else if (e.key === "PageUp") {
+            e.preventDefault();
+            commit(current + coarse, false);
+          } else if (e.key === "PageDown") {
+            e.preventDefault();
+            commit(current - coarse, false);
+          } else if (e.key === "Home") {
+            e.preventDefault();
+            commit(min, false);
+          } else if (e.key === "End") {
+            e.preventDefault();
+            commit(max, false);
+          } else if (e.key === "Enter" || /^[0-9.]$/.test(e.key)) {
+            startEdit(e.key === "Enter" ? null : e.key);
+          }
+        });
+
+        /* Pointer horizontal drag-scrub OR click-to-type */
+        let scrubActive = false;
+        let scrubMoved = false;
+        let scrubStartX = 0;
+        let scrubStartVal = 0;
+
+        display.addEventListener("pointerdown", (e) => {
+          if (e.button !== 0 || display.classList.contains("is-editing") || shell.classList.contains("is-disabled")) return;
+          scrubActive = true;
+          scrubMoved = false;
+          scrubStartX = e.clientX;
+          scrubStartVal = current;
+          display.setPointerCapture(e.pointerId);
+        });
+
+        display.addEventListener("pointermove", (e) => {
+          if (!scrubActive) return;
+          const dx = e.clientX - scrubStartX;
+          if (!scrubMoved && Math.abs(dx) > 4) {
+            scrubMoved = true;
+            shell.classList.add("is-scrubbing", "is-fast-track");
+          }
+          if (scrubMoved) {
+            const pxPerStep = e.shiftKey ? 3 : 8;
+            const steps = Math.trunc(dx / pxPerStep);
+            commit(scrubStartVal + steps * step, true);
+          }
+        });
+
+        function endScrub(e) {
+          if (!scrubActive) return;
+          scrubActive = false;
+          shell.classList.remove("is-scrubbing", "is-fast-track");
+          if (display.hasPointerCapture(e.pointerId)) {
+            display.releasePointerCapture(e.pointerId);
+          }
+          if (!scrubMoved) {
+            startEdit(null);
+          }
+        }
+
+        display.addEventListener("pointerup", endScrub);
+        display.addEventListener("pointercancel", endScrub);
+
+        function startEdit(initialChar) {
+          display.classList.add("is-editing");
+          inputEl.value = initialChar != null ? initialChar : formatTickerValue(current, decimals);
+          inputEl.focus();
+          if (initialChar == null) inputEl.select();
+        }
+
+        function finishEdit(save, refocus = false) {
+          if (!display.classList.contains("is-editing")) return;
+          display.classList.remove("is-editing");
+          if (save) {
+            const trimmed = inputEl.value.trim();
+            if (trimmed !== "") {
+              const parsed = Number(trimmed);
+              if (Number.isFinite(parsed)) {
+                commit(parsed, true);
+              }
+            }
+          }
+          if (refocus) {
+            display.focus();
+          }
+        }
+
+        inputEl.addEventListener("blur", () => finishEdit(true, false));
+        inputEl.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            finishEdit(true, true);
+          } else if (e.key === "Escape") {
+            e.preventDefault();
+            finishEdit(false, true);
+          }
+        });
+
+        renderValue(current, false);
+
+        return {
+          setValue(v, animate = true) {
+            current = clamp(v, min, max);
+            renderValue(current, animate);
+          },
+          setDisabled(isDis) {
+            shell.classList.toggle("is-disabled", isDis);
+            display.tabIndex = isDis ? -1 : 0;
+            if (isDis) {
+              display.setAttribute("aria-disabled", "true");
+            } else {
+              display.removeAttribute("aria-disabled");
+            }
+            btnDec.disabled = isDis || current <= min;
+            btnInc.disabled = isDis || current >= max;
+          },
+        };
+      }
+
+      /* ============================================================
+         LIVE EASING CURVE & SCROLLABLE TEXTAREA SIMULATOR
+         ============================================================ */
+      const curveSvgPath = document.getElementById("curve-svg-path");
+      const curveSvgDot = document.getElementById("curve-svg-dot");
+      const curveReadoutName = document.getElementById("curve-readout-name");
+      const curveReadoutFormula = document.getElementById("curve-readout-formula");
+      const scrollTestPad = document.getElementById("scroll-test-pad");
+      const testEmittedReadout = document.getElementById("test-emitted-readout");
+
+      function renderCurvePlot() {
+        const meta = CURVE_META[config.curve] || CURVE_META.CubicOut;
+        curveReadoutName.textContent = meta.label;
+        curveReadoutFormula.textContent = meta.feel;
+
+        const pts = [];
+        const samples = 40;
+        for (let i = 0; i <= samples; i++) {
+          const t = i / samples;
+          const y = meta.fn(t);
+          const xPx = 8 + t * 244;
+          const yPx = 88 - y * 80;
+          pts.push(`${i === 0 ? "M" : "L"} ${xPx.toFixed(1)} ${yPx.toFixed(1)}`);
+        }
+        curveSvgPath.setAttribute("d", pts.join(" "));
+        const sandboxSummary = document.getElementById("sandbox-feel-summary");
+        if (sandboxSummary) {
+          sandboxSummary.textContent = `${meta.label}, ${config.animation_ms}\u00A0ms`;
+        }
+      }
+
+      let pulses = [];
+      let scrollRemainder = 0;
+      let unitRemainder = 0;
+      let totalEmitted = 0;
+      let lastNotchTs = 0;
+      let accelStreak = 0;
+      let simRaf = null;
+      const UNITS_TO_PX = 0.5;
+
+      function cancelSimPulses() {
+        pulses = [];
+        scrollRemainder = 0;
+        unitRemainder = 0;
+        if (simRaf) {
+          cancelAnimationFrame(simRaf);
+          simRaf = null;
+        }
+      }
+
+      function enqueueTestNotch(sign = 1, fromButton = false) {
+        const now = performance.now();
+        let mult = 1;
+        if (config.accel_enabled && now - lastNotchTs <= config.accel_window_ms) {
+          accelStreak = Math.min(accelStreak + 1, 6);
+          mult = 1 + (config.accel_max_multiplier - 1) * (accelStreak / 6);
+        } else {
+          accelStreak = 0;
+        }
+        lastNotchTs = now;
+
+        const maxScroll = Math.max(0, scrollTestPad.scrollHeight - scrollTestPad.clientHeight);
+        if (fromButton && sign > 0 && maxScroll > 0 && scrollTestPad.scrollTop >= maxScroll - 2) {
+          scrollTestPad.scrollTop = 0;
+        }
+
+        const target = Math.round(config.step_size * mult) * sign;
+
+        /* Respect prefers-reduced-motion: jump scrollTop directly without rAF loop */
+        if (prefersReducedMotion()) {
+          totalEmitted += target;
+          scrollTestPad.scrollTop = clamp(scrollTestPad.scrollTop + target * UNITS_TO_PX, 0, maxScroll);
+          testEmittedReadout.textContent = `${totalEmitted}\u00A0units`;
+          curveSvgDot.setAttribute("cx", "252.0");
+          curveSvgDot.setAttribute("cy", "8.0");
+          return;
+        }
+
+        if (config.reverse_cancels) {
+          const remaining = pulses.reduce((acc, p) => acc + p.target * (1 - p.prevEased), 0);
+          if ((remaining > 0 && target < 0) || (remaining < 0 && target > 0)) {
+            pulses = [];
+            scrollRemainder = 0;
+            unitRemainder = 0;
+          }
+        }
+        pulses.push({
+          start: now,
+          duration: config.animation_ms,
+          target,
+          prevEased: 0,
+        });
+        if (!simRaf) {
+          simRaf = requestAnimationFrame(stepSim);
+        }
+      }
+
+      function stepSim(now) {
+        const meta = CURVE_META[config.curve] || CURVE_META.CubicOut;
+        let frameDelta = 0;
+
+        const nextPulses = [];
+        for (const p of pulses) {
+          const t = clamp((now - p.start) / Math.max(16, p.duration), 0, 1);
+          const eased = meta.fn(t);
+          frameDelta += p.target * (eased - p.prevEased);
+          p.prevEased = eased;
+          if (t < 1) nextPulses.push(p);
+        }
+        pulses = nextPulses;
+
+        if (frameDelta !== 0) {
+          unitRemainder += frameDelta;
+          const wholeUnits = Math.trunc(unitRemainder);
+          if (wholeUnits !== 0) {
+            unitRemainder -= wholeUnits;
+            totalEmitted += wholeUnits;
+          }
+          scrollRemainder += frameDelta * UNITS_TO_PX;
+          const pxStep = Math.trunc(scrollRemainder);
+          if (pxStep !== 0) {
+            scrollRemainder -= pxStep;
+            scrollTestPad.scrollTop += pxStep;
+          }
+          testEmittedReadout.textContent = `${totalEmitted}\u00A0units`;
+        }
+
+        const dotT = pulses.length > 0 ? clamp((now - pulses[pulses.length - 1].start) / Math.max(16, config.animation_ms), 0, 1) : 1;
+        const dotY = meta.fn(dotT);
+        curveSvgDot.setAttribute("cx", (8 + dotT * 244).toFixed(1));
+        curveSvgDot.setAttribute("cy", (88 - dotY * 80).toFixed(1));
+
+        if (pulses.length > 0) {
+          simRaf = requestAnimationFrame(stepSim);
+        } else {
+          if (Math.abs(unitRemainder) >= 0.5) {
+            totalEmitted += Math.round(unitRemainder);
+            testEmittedReadout.textContent = `${totalEmitted}\u00A0units`;
+          }
+          if (Math.abs(scrollRemainder) >= 0.5) {
+            scrollTestPad.scrollTop += Math.round(scrollRemainder);
+          }
+          unitRemainder = 0;
+          scrollRemainder = 0;
+          simRaf = null;
+        }
+      }
+
+      document.getElementById("btn-test-pulse").addEventListener("click", () => enqueueTestNotch(1, true));
+      document.getElementById("btn-test-top").addEventListener("click", () => {
+        cancelSimPulses();
+        scrollTestPad.scrollTop = 0;
+        totalEmitted = 0;
+        testEmittedReadout.textContent = "0\u00A0units";
+      });
+      scrollTestPad.addEventListener("pointerdown", cancelSimPulses);
+      scrollTestPad.addEventListener("wheel", (e) => {
+        if (e.deltaY === 0) return;
+        e.preventDefault();
+        enqueueTestNotch(e.deltaY > 0 ? 1 : -1, false);
+      }, { passive: false });
+      scrollTestPad.addEventListener("keydown", (e) => {
+        if (e.key === "ArrowDown" || e.key === "PageDown") {
+          e.preventDefault();
+          enqueueTestNotch(1, false);
+        } else if (e.key === "ArrowUp" || e.key === "PageUp") {
+          e.preventDefault();
+          enqueueTestNotch(-1, false);
+        }
+      });
+
+      /* ============================================================
+         RESIZABLE RIGHT SCROLL SANDBOX HANDLE
+         ============================================================ */
+      const settingsShellEl = document.querySelector(".settings-shell");
+      const sandboxResizerEl = document.getElementById("sandbox-resizer");
+      const SANDBOX_WIDTH_KEY = "ssb_sandbox_width_v1";
+      const SANDBOX_MIN_W = 220;
+      const SANDBOX_MAX_W = 520;
+      const SANDBOX_DEFAULT_W = 320;
+      let sandboxWidth = SANDBOX_DEFAULT_W;
+
+      function applySandboxWidth(nextPx, persist = false) {
+        const shellW = settingsShellEl ? settingsShellEl.clientWidth : 1200;
+        const maxAllowed = Math.max(SANDBOX_MIN_W, Math.min(SANDBOX_MAX_W, shellW - 620));
+        sandboxWidth = clamp(Math.round(nextPx), SANDBOX_MIN_W, maxAllowed);
+        if (settingsShellEl) {
+          settingsShellEl.style.setProperty("--sandbox-width", `${sandboxWidth}px`);
+        }
+        if (sandboxResizerEl) {
+          sandboxResizerEl.setAttribute("aria-valuenow", String(sandboxWidth));
+          sandboxResizerEl.setAttribute("aria-valuemax", String(maxAllowed));
+        }
+        if (persist) {
+          try {
+            localStorage.setItem(SANDBOX_WIDTH_KEY, String(sandboxWidth));
+          } catch (_) { /* ignore */ }
+        }
+      }
+
+      try {
+        const savedW = Number(localStorage.getItem(SANDBOX_WIDTH_KEY));
+        if (Number.isFinite(savedW) && savedW >= SANDBOX_MIN_W) {
+          applySandboxWidth(savedW, false);
+        }
+      } catch (_) { /* ignore */ }
+
+      if (sandboxResizerEl) {
+        let resizing = false;
+        let resizeStartX = 0;
+        let resizeStartW = sandboxWidth;
+
+        sandboxResizerEl.addEventListener("pointerdown", (e) => {
+          if (e.button !== 0) return;
+          e.preventDefault();
+          resizing = true;
+          resizeStartX = e.clientX;
+          resizeStartW = sandboxWidth;
+          sandboxResizerEl.classList.add("is-dragging");
+          sandboxResizerEl.setPointerCapture(e.pointerId);
+        });
+
+        sandboxResizerEl.addEventListener("pointermove", (e) => {
+          if (!resizing) return;
+          const dx = resizeStartX - e.clientX;
+          applySandboxWidth(resizeStartW + dx, false);
+        });
+
+        function endResize(e) {
+          if (!resizing) return;
+          resizing = false;
+          sandboxResizerEl.classList.remove("is-dragging");
+          if (sandboxResizerEl.hasPointerCapture(e.pointerId)) {
+            sandboxResizerEl.releasePointerCapture(e.pointerId);
+          }
+          applySandboxWidth(sandboxWidth, true);
+        }
+
+        sandboxResizerEl.addEventListener("pointerup", endResize);
+        sandboxResizerEl.addEventListener("pointercancel", endResize);
+        sandboxResizerEl.addEventListener("dblclick", () => applySandboxWidth(SANDBOX_DEFAULT_W, true));
+        sandboxResizerEl.addEventListener("keydown", (e) => {
+          if (e.key === "ArrowLeft") {
+            e.preventDefault();
+            applySandboxWidth(sandboxWidth + 16, true);
+          } else if (e.key === "ArrowRight") {
+            e.preventDefault();
+            applySandboxWidth(sandboxWidth - 16, true);
+          } else if (e.key === "Home") {
+            e.preventDefault();
+            applySandboxWidth(SANDBOX_MAX_W, true);
+          } else if (e.key === "End") {
+            e.preventDefault();
+            applySandboxWidth(SANDBOX_MIN_W, true);
+          }
+        });
+      }
+
+      /* ============================================================
+         NAVIGATION & SEGMENTED INDICATORS (roving tabindex + arrows)
+         ============================================================ */
+      const navTabs = Array.from(document.querySelectorAll(".nav-tab"));
+      const navIndicator = document.getElementById("nav-indicator");
+      const panels = Array.from(document.querySelectorAll(".panel-section"));
+
+      function updateNavIndicator(animate = true) {
+        const active = navTabs.find((t) => t.getAttribute("aria-selected") === "true");
+        if (!active || !navIndicator) return;
+        if (!animate) navIndicator.style.transition = "none";
+        navIndicator.style.transform = `translateY(${active.offsetTop}px)`;
+        if (!animate) {
+          void navIndicator.offsetHeight;
+          navIndicator.style.transition = "";
+        }
+      }
+
+      function selectTab(panelKey, moveFocus = false, animate = true) {
+        for (const tab of navTabs) {
+          const isMatch = tab.dataset.panel === panelKey;
+          tab.setAttribute("aria-selected", String(isMatch));
+          tab.tabIndex = isMatch ? 0 : -1;
+          if (isMatch && moveFocus) tab.focus();
+        }
+        for (const p of panels) {
+          p.classList.toggle("is-active", p.id === `panel-${panelKey}`);
+        }
+        updateNavIndicator(animate);
+        if (panelKey === "feel") {
+          requestAnimationFrame(() => updateSegmentedThumb(false));
+        }
+      }
+
+      navTabs.forEach((tab, idx) => {
+        tab.addEventListener("click", () => selectTab(tab.dataset.panel, false, true));
+        tab.addEventListener("keydown", (e) => {
+          let nextIdx = null;
+          if (e.key === "ArrowDown" || e.key === "ArrowRight") nextIdx = (idx + 1) % navTabs.length;
+          else if (e.key === "ArrowUp" || e.key === "ArrowLeft") nextIdx = (idx - 1 + navTabs.length) % navTabs.length;
+          else if (e.key === "Home") nextIdx = 0;
+          else if (e.key === "End") nextIdx = navTabs.length - 1;
+          if (nextIdx !== null) {
+            e.preventDefault();
+            selectTab(navTabs[nextIdx].dataset.panel, true, false);
+          }
+        });
+      });
+
+      /* Segmented curve control (pure translateX on equal 1/3 columns) */
+      const curveBtns = Array.from(document.querySelectorAll("#curve-segmented .segmented-btn"));
+      const curveThumb = document.getElementById("curve-thumb");
+
+      function updateSegmentedThumb(animate = true) {
+        const activeIdx = Math.max(0, curveBtns.findIndex((b) => b.getAttribute("aria-checked") === "true"));
+        if (!curveThumb) return;
+        const dir = document.documentElement.dir === "rtl" ? -1 : 1;
+        if (!animate) curveThumb.style.transition = "none";
+        curveThumb.style.transform = `translateX(${dir * activeIdx * 100}%)`;
+        if (!animate) {
+          void curveThumb.offsetHeight;
+          curveThumb.style.transition = "";
+        }
+      }
+
+      curveBtns.forEach((btn, idx) => {
+        btn.addEventListener("click", () => {
+          config.curve = btn.dataset.curve;
+          syncAllControls(true);
+          enqueueTestNotch(1);
+        });
+        btn.addEventListener("keydown", (e) => {
+          let nextIdx = null;
+          if (e.key === "ArrowRight" || e.key === "ArrowDown") nextIdx = (idx + 1) % curveBtns.length;
+          else if (e.key === "ArrowLeft" || e.key === "ArrowUp") nextIdx = (idx - 1 + curveBtns.length) % curveBtns.length;
+          else if (e.key === "Home") nextIdx = 0;
+          else if (e.key === "End") nextIdx = curveBtns.length - 1;
+          if (nextIdx !== null) {
+            e.preventDefault();
+            config.curve = curveBtns[nextIdx].dataset.curve;
+            syncAllControls(false);
+            curveBtns[nextIdx].focus();
+          }
+        });
+      });
+
+      /* ============================================================
+         TOAST & PERSISTENT UNDO (WCAG 2.2.1: action toasts stay open)
+         ============================================================ */
+      const toastEl = document.getElementById("toast");
+      const toastMsg = document.getElementById("toast-message");
+      const toastUndoBtn = document.getElementById("toast-undo-btn");
+      const toastDismissBtn = document.getElementById("toast-dismiss-btn");
+
+      function closeToast() {
+        clearTimeout(toastTimer);
+        toastEl.classList.remove("is-open");
+        undoAction = null;
+      }
+
+      function showToast(message, onUndo = null) {
+        clearTimeout(toastTimer);
+        toastMsg.textContent = message;
+        undoAction = onUndo;
+        toastUndoBtn.style.display = onUndo ? "inline-flex" : "none";
+        toastDismissBtn.style.display = onUndo ? "inline-flex" : "none";
+        toastEl.classList.add("is-open");
+        if (!onUndo) {
+          toastTimer = setTimeout(closeToast, 3600);
+        }
+      }
+
+      toastUndoBtn.addEventListener("click", () => {
+        if (undoAction) {
+          const fn = undoAction;
+          closeToast();
+          fn();
+        }
+      });
+      toastDismissBtn.addEventListener("click", closeToast);
+
+      /* ============================================================
+         MOUNT ALL NUMERIC TICKERS
+         ============================================================ */
+      const mainTickerFields = [
+        { key: "step_size", label: "Step size", labelledBy: "lbl-step_size" },
+        { key: "animation_ms", label: "Animation duration", labelledBy: "lbl-animation_ms" },
+        { key: "tick_hz", label: "Tick rate", labelledBy: "lbl-tick_hz" },
+        { key: "accel_max_multiplier", label: "Maximum multiplier", labelledBy: "lbl-accel_max_multiplier" },
+        { key: "accel_window_ms", label: "Flick detection window", labelledBy: "lbl-accel_window_ms" },
+        { key: "fine_stream_window_ms", label: "Fine-stream hysteresis window", labelledBy: "lbl-fine_stream_window_ms" },
+      ];
+
+      for (const f of mainTickerFields) {
+        const b = BOUNDS[f.key];
+        const initialVal = f.key === "tick_hz" ? (config.tick_hz > 0 ? config.tick_hz : lastManualTickHz) : config[f.key];
+        const api = createTicker(document.getElementById(`mount-${f.key}`), {
+          id: `ticker-${f.key}`,
+          label: f.label,
+          labelledBy: f.labelledBy,
+          min: b.min,
+          max: b.max,
+          step: b.step,
+          coarse: b.coarse,
+          decimals: b.decimals,
+          unit: b.unit,
+          value: initialVal,
+          disabled: f.key === "tick_hz" && config.tick_hz === 0,
+          onChange: (val) => {
+            if (f.key === "tick_hz") {
+              lastManualTickHz = val;
+              config.tick_hz = val;
+            } else {
+              config[f.key] = val;
+            }
+            syncAllControls(true);
+          },
+        });
+        tickers.set(f.key, api);
+      }
+
+      const btnTickAuto = document.getElementById("btn-tick-auto");
+      btnTickAuto.addEventListener("click", () => {
+        if (config.tick_hz === 0) {
+          config.tick_hz = lastManualTickHz;
+        } else {
+          lastManualTickHz = config.tick_hz;
+          config.tick_hz = 0;
+        }
+        syncAllControls(true);
+      });
+
+      const switchBtns = Array.from(document.querySelectorAll(".switch-btn[data-bool]"));
+      switchBtns.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const key = btn.dataset.bool;
+          config[key] = !config[key];
+          syncAllControls(true);
+        });
+      });
+
+      const presetBtns = Array.from(document.querySelectorAll(".preset-btn[data-preset]"));
+      presetBtns.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const p = PRESETS[btn.dataset.preset];
+          if (!p) return;
+          config.step_size = p.step_size;
+          config.animation_ms = p.animation_ms;
+          config.curve = p.curve;
+          syncAllControls(true);
+          enqueueTestNotch(1);
+        });
+      });
+
+      /* ============================================================
+         APPLICATIONS: EXCLUDED APPS & PER-APP PROFILES
+         ============================================================ */
+      const excludedChipsEl = document.getElementById("excluded-chips");
+      const excludeInput = document.getElementById("input-exclude-exe");
+      const excludeError = document.getElementById("exclude-error");
+      const profileListEl = document.getElementById("profile-list");
+      const profileInput = document.getElementById("input-profile-exe");
+      const profileError = document.getElementById("profile-error");
+
+      function renderExcludedApps() {
+        excludedChipsEl.innerHTML = "";
+        if (config.excluded_apps.length === 0) {
+          const empty = document.createElement("span");
+          empty.className = "empty-inline";
+          empty.textContent = "No excluded applications. Smooth scrolling applies to all non-elevated windows.";
+          excludedChipsEl.appendChild(empty);
+          return;
+        }
+        for (const exe of config.excluded_apps) {
+          const chip = document.createElement("span");
+          chip.className = "app-chip";
+          const code = document.createElement("code");
+          code.textContent = exe;
+          const rm = document.createElement("button");
+          rm.type = "button";
+          rm.className = "chip-remove";
+          rm.setAttribute("aria-label", `Remove ${exe} from exclusions`);
+          rm.innerHTML = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`;
+          rm.addEventListener("click", () => {
+            const prev = [...config.excluded_apps];
+            config.excluded_apps = config.excluded_apps.filter((x) => x !== exe);
+            syncAllControls(true);
+            showToast(`Removed ${exe} from exclusions`, () => {
+              config.excluded_apps = prev;
+              syncAllControls(true);
+            });
+          });
+          chip.append(code, rm);
+          excludedChipsEl.appendChild(chip);
+        }
+      }
+
+      function addExclusion() {
+        excludeError.textContent = "";
+        excludeInput.removeAttribute("aria-invalid");
+        const norm = normalizeExe(excludeInput.value);
+        if (!norm) {
+          excludeError.textContent = "Enter an executable name such as notepad.exe and try again.";
+          excludeInput.setAttribute("aria-invalid", "true");
+          excludeInput.focus();
+          return;
+        }
+        if (config.excluded_apps.includes(norm)) {
+          excludeError.textContent = `${norm} is already excluded. Enter a different process name.`;
+          excludeInput.setAttribute("aria-invalid", "true");
+          excludeInput.focus();
+          return;
+        }
+        config.excluded_apps.push(norm);
+        excludeInput.value = "";
+        syncAllControls(true);
+      }
+
+      document.getElementById("btn-add-exclude").addEventListener("click", addExclusion);
+      excludeInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          addExclusion();
+        }
+      });
+
+      function renderProfiles() {
+        profileListEl.innerHTML = "";
+        const entries = Object.entries(config.app_profiles);
+        if (entries.length === 0) {
+          const empty = document.createElement("div");
+          empty.className = "empty-state";
+          empty.textContent = "No per-application overrides yet. Add a process above to customize step size, duration, or easing for a specific app.";
+          profileListEl.appendChild(empty);
+          return;
+        }
+
+        for (const [idx, [exe, prof]] of entries.entries()) {
+          const safeId = `${idx}_${exe.replace(/[^a-z0-9]/g, "_")}`;
+          const card = document.createElement("div");
+          card.className = "profile-item";
+
+          const head = document.createElement("div");
+          head.className = "profile-item-head";
+
+          const leftHead = document.createElement("div");
+          leftHead.className = "profile-head-meta";
+
+          const title = document.createElement("span");
+          title.className = "profile-exe";
+          title.textContent = exe;
+          leftHead.appendChild(title);
+
+          if (config.excluded_apps.includes(exe)) {
+            const warn = document.createElement("span");
+            warn.className = "profile-warn";
+            warn.textContent = "Excluded (override inactive)";
+            leftHead.appendChild(warn);
+          }
+
+          const rmBtn = document.createElement("button");
+          rmBtn.type = "button";
+          rmBtn.className = "btn-ghost-danger is-compact";
+          rmBtn.innerHTML = `<svg class="btn-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg><span>Remove</span>`;
+          rmBtn.setAttribute("aria-label", `Remove profile for ${exe}`);
+          rmBtn.addEventListener("click", () => {
+            const backup = Object.assign({}, prof);
+            delete config.app_profiles[exe];
+            syncAllControls(true);
+            showToast(`Removed profile for ${exe}`, () => {
+              config.app_profiles[exe] = backup;
+              syncAllControls(true);
+            });
+          });
+
+          head.append(leftHead, rmBtn);
+
+          const grid = document.createElement("div");
+          grid.className = "profile-controls";
+
+          /* Step size ticker */
+          const stepField = document.createElement("div");
+          stepField.className = "profile-field";
+          const stepLbl = document.createElement("span");
+          stepLbl.className = "profile-field-label";
+          stepLbl.id = `lbl-prof-step-${safeId}`;
+          stepLbl.textContent = "Step size";
+          const stepMount = document.createElement("div");
+          stepField.append(stepLbl, stepMount);
+          createTicker(stepMount, {
+            id: `prof-step-${safeId}`,
+            label: `${exe} step size`,
+            labelledBy: stepLbl.id,
+            min: BOUNDS.step_size.min,
+            max: BOUNDS.step_size.max,
+            step: BOUNDS.step_size.step,
+            coarse: BOUNDS.step_size.coarse,
+            unit: "units",
+            value: prof.step_size ?? config.step_size,
+            onChange: (v) => {
+              config.app_profiles[exe].step_size = v;
+              updateDirtyState();
+            },
+          });
+
+          /* Animation duration ticker */
+          const animField = document.createElement("div");
+          animField.className = "profile-field";
+          const animLbl = document.createElement("span");
+          animLbl.className = "profile-field-label";
+          animLbl.id = `lbl-prof-anim-${safeId}`;
+          animLbl.textContent = "Duration";
+          const animMount = document.createElement("div");
+          animField.append(animLbl, animMount);
+          createTicker(animMount, {
+            id: `prof-anim-${safeId}`,
+            label: `${exe} animation duration`,
+            labelledBy: animLbl.id,
+            min: BOUNDS.animation_ms.min,
+            max: BOUNDS.animation_ms.max,
+            step: BOUNDS.animation_ms.step,
+            coarse: BOUNDS.animation_ms.coarse,
+            unit: "ms",
+            value: prof.animation_ms ?? config.animation_ms,
+            onChange: (v) => {
+              config.app_profiles[exe].animation_ms = v;
+              updateDirtyState();
+            },
+          });
+
+          /* Curve selector */
+          const curveField = document.createElement("div");
+          curveField.className = "profile-field";
+          const curveLbl = document.createElement("label");
+          curveLbl.className = "profile-field-label";
+          curveLbl.setAttribute("for", `prof-curve-${safeId}`);
+          curveLbl.textContent = "Easing feel";
+          const sel = document.createElement("select");
+          sel.id = `prof-curve-${safeId}`;
+          sel.className = "profile-select";
+          const globalLabel = (CURVE_META[config.curve] || CURVE_META.CubicOut).label;
+          for (const opt of ["", "CubicOut", "QuintOut", "ExpoOut"]) {
+            const o = document.createElement("option");
+            o.value = opt;
+            o.textContent = opt ? CURVE_META[opt].label : `Global (${globalLabel})`;
+            o.selected = (prof.curve || "") === opt;
+            sel.appendChild(o);
+          }
+          sel.addEventListener("change", () => {
+            if (sel.value) {
+              config.app_profiles[exe].curve = sel.value;
+            } else {
+              delete config.app_profiles[exe].curve;
+            }
+            updateDirtyState();
+          });
+          curveField.append(curveLbl, sel);
+
+          grid.append(stepField, animField, curveField);
+          card.append(head, grid);
+          profileListEl.appendChild(card);
+        }
+      }
+
+      function addProfile() {
+        profileError.textContent = "";
+        profileInput.removeAttribute("aria-invalid");
+        const norm = normalizeExe(profileInput.value);
+        if (!norm) {
+          profileError.textContent = "Enter an executable name such as explorer.exe and try again.";
+          profileInput.setAttribute("aria-invalid", "true");
+          profileInput.focus();
+          return;
+        }
+        if (config.app_profiles[norm]) {
+          profileError.textContent = `A profile for ${norm} already exists. Edit it below or enter another process.`;
+          profileInput.setAttribute("aria-invalid", "true");
+          profileInput.focus();
+          return;
+        }
+        config.app_profiles[norm] = { step_size: config.step_size, animation_ms: config.animation_ms };
+        profileInput.value = "";
+        syncAllControls(true);
+      }
+
+      document.getElementById("btn-add-profile").addEventListener("click", addProfile);
+      profileInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          addProfile();
+        }
+      });
+
+      /* ============================================================
+         HEADER & FOOTER ACTIONS + LIVE APP HOST BRIDGE
+         ============================================================ */
+      const brandPathEl = document.querySelector(".brand-path");
+      const btnHookPause = document.getElementById("btn-hook-pause");
+      const hookStatusLabel = document.getElementById("hook-status-label");
+
+      function renderPauseState() {
+        btnHookPause.setAttribute("aria-checked", String(!isPaused));
+        hookStatusLabel.textContent = isPaused ? "Paused" : "On";
+      }
+
+      btnHookPause.addEventListener("click", async () => {
+        if (hostConnected) {
+          try {
+            const resp = await fetch("/api/pause", {
+              method: "POST",
+              headers: { "X-SSB-Token": HOST_TOKEN },
+            });
+            if (!resp.ok) {
+              showToast(`Could not toggle pause (${resp.status})`);
+              return;
+            }
+            const data = await resp.json();
+            isPaused = Boolean(data.paused);
+            renderPauseState();
+            return;
+          } catch (_) {
+            showToast("Could not reach SmoothScrollInBlood to toggle pause");
+            return;
+          }
+        }
+        isPaused = !isPaused;
+        renderPauseState();
+      });
+
+      const btnTheme = document.getElementById("btn-theme");
+      const iconSun = document.getElementById("theme-icon-sun");
+      const iconMoon = document.getElementById("theme-icon-moon");
+      const metaThemeColor = document.getElementById("meta-theme-color");
+
+      function applyTheme(theme) {
+        document.documentElement.classList.add("theme-switching");
+        document.documentElement.setAttribute("data-theme", theme);
+        iconSun.style.display = theme === "dark" ? "block" : "none";
+        iconMoon.style.display = theme === "dark" ? "none" : "block";
+        metaThemeColor.setAttribute("content", theme === "dark" ? "#18130f" : "#ede7df");
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            document.documentElement.classList.remove("theme-switching");
+          });
+        });
+      }
+
+      btnTheme.addEventListener("click", () => {
+        const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+        applyTheme(next);
+      });
+
+      const dirtyStatusEl = document.getElementById("dirty-status");
+      const btnSave = document.getElementById("btn-save");
+      const btnSaveLabel = document.getElementById("btn-save-label");
+
+      function updateDirtyState() {
+        const isDirty = JSON.stringify(config) !== savedSnapshot;
+        dirtyStatusEl.classList.toggle("is-dirty", isDirty);
+        if (hostConnected) {
+          dirtyStatusEl.textContent = isDirty ? "Unsaved changes" : "Saved to config.json";
+          btnSaveLabel.textContent = "Save config";
+        } else {
+          dirtyStatusEl.textContent = isDirty ? "Unsaved changes in preview" : "Saved in browser preview";
+          btnSaveLabel.textContent = "Save preview";
+        }
+        btnSave.disabled = !isDirty;
+
+        document.querySelectorAll(".setting-row[data-field]").forEach((row) => {
+          const field = row.dataset.field;
+          const isMod = config[field] !== DEFAULTS[field];
+          row.classList.toggle("is-modified", isMod);
+          const sr = row.querySelector(".modified-sr");
+          if (sr) sr.textContent = isMod ? " (modified from default)" : "";
+        });
+      }
+
+      btnSave.addEventListener("click", async () => {
+        const snapshotToSave = JSON.stringify(config);
+        const payload = JSON.stringify(config, null, 2) + "\n";
+        if (hostConnected) {
+          btnSave.disabled = true;
+          try {
+            const resp = await fetch("/api/config", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "X-SSB-Token": HOST_TOKEN,
+              },
+              body: payload,
+            });
+            if (!resp.ok) {
+              const errText = await resp.text();
+              showToast(`Save failed: ${errText || resp.statusText}`);
+              btnSave.disabled = false;
+              return;
+            }
+            savedSnapshot = snapshotToSave;
+            updateDirtyState();
+            return;
+          } catch (_) {
+            showToast("Could not reach SmoothScrollInBlood to save config.json");
+            btnSave.disabled = false;
+            return;
+          }
+        }
+        try {
+          localStorage.setItem(STORAGE_KEY, payload);
+        } catch (_) { /* ignore */ }
+        savedSnapshot = snapshotToSave;
+        updateDirtyState();
+      });
+
+      async function hydrateFromHost() {
+        if (!HOST_TOKEN) return;
+        try {
+          const resp = await fetch("/api/state", {
+            headers: { "X-SSB-Token": HOST_TOKEN },
+          });
+          if (!resp.ok) return;
+          const state = await resp.json();
+          hostConnected = true;
+          btnHookPause.title = "Pause or resume live wheel smoothing";
+          if (state.config_path && brandPathEl) {
+            brandPathEl.textContent = state.config_path;
+            brandPathEl.title = state.config_path;
+          }
+          if (typeof state.paused === "boolean") {
+            isPaused = state.paused;
+            renderPauseState();
+          }
+          let parsedCfg = null;
+          if (typeof state.config_raw === "string" && state.config_raw.trim().length > 0) {
+            try {
+              parsedCfg = JSON.parse(state.config_raw);
+            } catch (_) {
+              showToast("Existing config.json has a syntax error; loaded defaults so you can save a clean file");
+            }
+          }
+          if (parsedCfg && typeof parsedCfg === "object") {
+            config = sanitizeConfig(parsedCfg);
+            if (config.tick_hz > 0) lastManualTickHz = config.tick_hz;
+            savedSnapshot = JSON.stringify(config);
+            syncAllControls(false);
+          } else {
+            config = makeDefaultConfig();
+            lastManualTickHz = 120;
+            savedSnapshot = "";
+            syncAllControls(false);
+          }
+        } catch (_) {
+          hostConnected = false;
+        }
+      }
+
+      document.getElementById("btn-download-json").addEventListener("click", () => {
+        const blob = new Blob([JSON.stringify(config, null, 2) + "\n"], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "config.json";
+        a.click();
+        URL.revokeObjectURL(url);
+      });
+
+      const btnReset = document.getElementById("btn-reset");
+      const btnResetLabel = document.getElementById("btn-reset-label");
+      let resetConfirmTimer = null;
+      btnReset.addEventListener("click", () => {
+        if (btnReset.dataset.confirming !== "true") {
+          btnReset.dataset.confirming = "true";
+          btnResetLabel.textContent = "Confirm reset";
+          resetConfirmTimer = setTimeout(() => {
+            btnReset.dataset.confirming = "false";
+            btnResetLabel.textContent = "Reset defaults";
+          }, 3500);
+          return;
+        }
+        clearTimeout(resetConfirmTimer);
+        btnReset.dataset.confirming = "false";
+        btnResetLabel.textContent = "Reset defaults";
+        const previous = sanitizeConfig(JSON.parse(JSON.stringify(config)));
+        config = makeDefaultConfig();
+        lastManualTickHz = 120;
+        syncAllControls(true);
+        showToast("Restored default settings", () => {
+          config = previous;
+          syncAllControls(true);
+        });
+      });
+
+      /* ============================================================
+         CONFIG JSON INSPECTOR MODAL (with inert background + focus trap)
+         ============================================================ */
+      const appFrame = document.getElementById("app-frame");
+      const jsonModal = document.getElementById("json-modal");
+      const jsonEditor = document.getElementById("json-editor");
+      const jsonError = document.getElementById("json-error");
+      let lastFocusedBeforeModal = null;
+
+      function getModalFocusables() {
+        return Array.from(
+          jsonModal.querySelectorAll('button:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])')
+        );
+      }
+
+      function openJsonModal() {
+        lastFocusedBeforeModal = document.activeElement;
+        jsonError.textContent = "";
+        jsonEditor.removeAttribute("aria-invalid");
+        jsonEditor.value = JSON.stringify(config, null, 2);
+        appFrame.inert = true;
+        jsonModal.classList.add("is-open");
+        jsonModal.setAttribute("aria-hidden", "false");
+        jsonEditor.focus();
+      }
+
+      function closeJsonModal() {
+        jsonModal.classList.remove("is-open");
+        jsonModal.setAttribute("aria-hidden", "true");
+        appFrame.inert = false;
+        if (lastFocusedBeforeModal && typeof lastFocusedBeforeModal.focus === "function") {
+          lastFocusedBeforeModal.focus();
+        }
+      }
+
+      document.getElementById("btn-open-json").addEventListener("click", openJsonModal);
+      document.getElementById("btn-close-json").addEventListener("click", closeJsonModal);
+      document.getElementById("btn-cancel-json").addEventListener("click", closeJsonModal);
+      jsonModal.addEventListener("click", (e) => {
+        if (e.target === jsonModal) closeJsonModal();
+      });
+      document.addEventListener("keydown", (e) => {
+        if (!jsonModal.classList.contains("is-open")) return;
+        if (e.key === "Escape") {
+          closeJsonModal();
+          return;
+        }
+        if (e.key === "Tab") {
+          const items = getModalFocusables();
+          if (items.length === 0) return;
+          const first = items[0];
+          const last = items[items.length - 1];
+          if (e.shiftKey && document.activeElement === first) {
+            e.preventDefault();
+            last.focus();
+          } else if (!e.shiftKey && document.activeElement === last) {
+            e.preventDefault();
+            first.focus();
+          }
+        }
+      });
+
+      document.getElementById("btn-copy-json").addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(jsonEditor.value);
+          showToast("Copied config.json to clipboard");
+        } catch (_) {
+          jsonEditor.select();
+          showToast("Select and copy the JSON text manually");
+        }
+      });
+
+      document.getElementById("btn-apply-json").addEventListener("click", () => {
+        jsonError.textContent = "";
+        jsonEditor.removeAttribute("aria-invalid");
+        try {
+          const parsed = JSON.parse(jsonEditor.value);
+          config = sanitizeConfig(parsed);
+          if (config.tick_hz > 0) lastManualTickHz = config.tick_hz;
+          syncAllControls(true);
+          closeJsonModal();
+        } catch (err) {
+          jsonError.textContent = `Invalid JSON: ${err.message}. Fix the syntax error and try again.`;
+          jsonEditor.setAttribute("aria-invalid", "true");
+          jsonEditor.focus();
+        }
+      });
+
+      /* ============================================================
+         MASTER SYNC
+         ============================================================ */
+      function syncAllControls(animate = true) {
+        curveBtns.forEach((b) => {
+          const isMatch = b.dataset.curve === config.curve;
+          b.setAttribute("aria-checked", String(isMatch));
+          b.tabIndex = isMatch ? 0 : -1;
+        });
+        updateSegmentedThumb(animate);
+        renderCurvePlot();
+
+        tickers.get("step_size").setValue(config.step_size, animate);
+        tickers.get("animation_ms").setValue(config.animation_ms, animate);
+
+        const isAutoHz = config.tick_hz === 0;
+        btnTickAuto.setAttribute("aria-pressed", String(isAutoHz));
+        tickers.get("tick_hz").setValue(isAutoHz ? lastManualTickHz : config.tick_hz, animate);
+        tickers.get("tick_hz").setDisabled(isAutoHz);
+
+        tickers.get("accel_max_multiplier").setValue(config.accel_max_multiplier, animate);
+        tickers.get("accel_window_ms").setValue(config.accel_window_ms, animate);
+        tickers.get("accel_max_multiplier").setDisabled(!config.accel_enabled);
+        tickers.get("accel_window_ms").setDisabled(!config.accel_enabled);
+        document.getElementById("row-accel_max_multiplier").classList.toggle("is-disabled", !config.accel_enabled);
+        document.getElementById("row-accel_window_ms").classList.toggle("is-disabled", !config.accel_enabled);
+
+        tickers.get("fine_stream_window_ms").setValue(config.fine_stream_window_ms, animate);
+        tickers.get("fine_stream_window_ms").setDisabled(!config.pass_fine_deltas);
+        document.getElementById("row-fine_stream_window_ms").classList.toggle("is-disabled", !config.pass_fine_deltas);
+
+        switchBtns.forEach((b) => b.setAttribute("aria-checked", String(Boolean(config[b.dataset.bool]))));
+
+        document.getElementById("badge-accel").textContent = config.accel_enabled ? `${config.accel_max_multiplier.toFixed(1)}\u00D7` : "Off";
+        document.getElementById("badge-apps").textContent = String(config.excluded_apps.length);
+
+        presetBtns.forEach((btn) => {
+          const p = PRESETS[btn.dataset.preset];
+          const match = p && config.step_size === p.step_size && config.animation_ms === p.animation_ms && config.curve === p.curve;
+          btn.setAttribute("aria-pressed", String(Boolean(match)));
+        });
+
+        renderExcludedApps();
+        renderProfiles();
+        updateDirtyState();
+      }
+
+      window.addEventListener("resize", () => {
+        updateNavIndicator(false);
+        updateSegmentedThumb(false);
+      });
+
+      /* Initial mount with animate=false so indicators never slide on load */
+      syncAllControls(false);
+      hydrateFromHost();
+      requestAnimationFrame(() => {
+        updateNavIndicator(false);
+        updateSegmentedThumb(false);
+      });
+    })();
+  </script>
+</body>
+</html>

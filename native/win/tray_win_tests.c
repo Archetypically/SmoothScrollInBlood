@@ -113,7 +113,10 @@ static void test_build_menu_items_and_states(void) {
     HMENU m1 = ssb_tray_build_menu(false, true, false);
     CHECK(m1 != NULL);
     if (m1) {
-        CHECK_MSG(GetMenuItemCount(m1) == 7, "count=%d", GetMenuItemCount(m1));
+        CHECK_MSG(GetMenuItemCount(m1) == 9, "count=%d", GetMenuItemCount(m1));
+        CHECK(GetMenuStringW(m1, (UINT)SSB_MENU_ID_SETTINGS, label, 64, MF_BYCOMMAND) > 0);
+        CHECK(wcscmp(label, L"Settings...") == 0);
+        CHECK((GetMenuState(m1, (UINT)SSB_MENU_ID_SETTINGS, MF_BYCOMMAND) & MF_GRAYED) == 0u);
         CHECK(GetMenuStringW(m1, (UINT)SSB_MENU_ID_TOGGLE_PAUSE, label, 64, MF_BYCOMMAND) > 0);
         CHECK(wcscmp(label, L"Pause") == 0);
         CHECK((GetMenuState(m1, (UINT)SSB_MENU_ID_RELOAD_CONFIG, MF_BYCOMMAND) & MF_GRAYED) == 0u);
@@ -125,7 +128,8 @@ static void test_build_menu_items_and_states(void) {
     HMENU m2 = ssb_tray_build_menu(true, false, true);
     CHECK(m2 != NULL);
     if (m2) {
-        CHECK_MSG(GetMenuItemCount(m2) == 7, "count=%d", GetMenuItemCount(m2));
+        CHECK_MSG(GetMenuItemCount(m2) == 9, "count=%d", GetMenuItemCount(m2));
+        CHECK((GetMenuState(m2, (UINT)SSB_MENU_ID_SETTINGS, MF_BYCOMMAND) & MF_GRAYED) != 0u);
         CHECK(GetMenuStringW(m2, (UINT)SSB_MENU_ID_TOGGLE_PAUSE, label, 64, MF_BYCOMMAND) > 0);
         CHECK(wcscmp(label, L"Resume") == 0);
         CHECK((GetMenuState(m2, (UINT)SSB_MENU_ID_RELOAD_CONFIG, MF_BYCOMMAND) & MF_GRAYED) != 0u);
