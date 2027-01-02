@@ -33,7 +33,7 @@
 #define SSB_CONFIG_DISPLAY_MAX 512u
 #define SSB_MAX_CONFIG_BYTES (1024u * 1024u)
 #define SSB_RELOAD_ERR_CAP 512u
-#define SSB_INSTANCE_MUTEX_NAME L"Local\\SmoothScrollInBlood"
+#define SSB_INSTANCE_MUTEX_NAME L"Local\\BloodScroll"
 #define SSB_WM_TOGGLE_PAUSE  (WM_APP + 10u)
 #define SSB_WM_RELOAD_CONFIG (WM_APP + 11u)
 
@@ -612,7 +612,7 @@ static void ssb_config_watcher_init(
     wchar_t raw_wide[SSB_CONFIG_PATH_MAX];
     if (!ssb_utf8_to_wide(path_ptr, path_len, raw_wide, SSB_CONFIG_PATH_MAX)) {
         if (err_out) {
-            fprintf(err_out, "smoothscroll: warning: invalid UTF-8 config path '%s'; live reload disabled\n", w->display_path);
+            fprintf(err_out, "bloodscroll: warning: invalid UTF-8 config path '%s'; live reload disabled\n", w->display_path);
             (void)fflush(err_out);
         }
         return;
@@ -621,7 +621,7 @@ static void ssb_config_watcher_init(
     DWORD full_len = GetFullPathNameW(raw_wide, SSB_CONFIG_PATH_MAX, w->file_path, NULL);
     if (full_len == 0u || full_len >= SSB_CONFIG_PATH_MAX) {
         if (err_out) {
-            fprintf(err_out, "smoothscroll: warning: failed to resolve config path '%s'; live reload disabled\n", w->display_path);
+            fprintf(err_out, "bloodscroll: warning: failed to resolve config path '%s'; live reload disabled\n", w->display_path);
             (void)fflush(err_out);
         }
         return;
@@ -630,7 +630,7 @@ static void ssb_config_watcher_init(
     wchar_t watch_dir[SSB_CONFIG_PATH_MAX];
     if (!ssb_extract_parent_dir(w->file_path, watch_dir, SSB_CONFIG_PATH_MAX)) {
         if (err_out) {
-            fprintf(err_out, "smoothscroll: warning: cannot determine parent directory for '%s'; live reload disabled\n", w->display_path);
+            fprintf(err_out, "bloodscroll: warning: cannot determine parent directory for '%s'; live reload disabled\n", w->display_path);
             (void)fflush(err_out);
         }
         return;
@@ -646,7 +646,7 @@ static void ssb_config_watcher_init(
         if (err_out) {
             fprintf(
                 err_out,
-                "smoothscroll: warning: unable to watch config directory for '%s' (win32 error %lu); live reload disabled\n",
+                "bloodscroll: warning: unable to watch config directory for '%s' (win32 error %lu); live reload disabled\n",
                 w->display_path,
                 (unsigned long)err
             );
@@ -689,7 +689,7 @@ static int32_t ssb_config_watcher_try_reload_ex(
         if (err_out) {
             fprintf(
                 err_out,
-                "smoothscroll: config reload failed (%s): unable to read file (win32 error %lu); keeping previous config\n",
+                "bloodscroll: config reload failed (%s): unable to read file (win32 error %lu); keeping previous config\n",
                 w->display_path,
                 (unsigned long)read_err
             );
@@ -716,7 +716,7 @@ static int32_t ssb_config_watcher_try_reload_ex(
 
     if (rc == SSB_RELOAD_OK) {
         if (out) {
-            fprintf(out, "smoothscroll: reloaded config from %s\n", w->display_path);
+            fprintf(out, "bloodscroll: reloaded config from %s\n", w->display_path);
             (void)fflush(out);
         }
     } else if (err_out) {
@@ -726,7 +726,7 @@ static int32_t ssb_config_watcher_try_reload_ex(
         if (shown_len > 0u) {
             fprintf(
                 err_out,
-                "smoothscroll: config reload failed (%s): %.*s; keeping previous config\n",
+                "bloodscroll: config reload failed (%s): %.*s; keeping previous config\n",
                 w->display_path,
                 (int)shown_len,
                 (const char *)err_buf
@@ -734,7 +734,7 @@ static int32_t ssb_config_watcher_try_reload_ex(
         } else {
             fprintf(
                 err_out,
-                "smoothscroll: config reload failed (%s): error code %d; keeping previous config\n",
+                "bloodscroll: config reload failed (%s): error code %d; keeping previous config\n",
                 w->display_path,
                 (int)rc
             );
@@ -770,7 +770,7 @@ static void ssb_config_watcher_handle_event(
         if (err_out) {
             fprintf(
                 err_out,
-                "smoothscroll: warning: config watcher stopped for '%s' (win32 error %lu)\n",
+                "bloodscroll: warning: config watcher stopped for '%s' (win32 error %lu)\n",
                 w->display_path,
                 (unsigned long)err
             );
@@ -892,7 +892,7 @@ int32_t ssb_hook_run(
         if (tray_rc == SSB_TRAY_OK) {
             tray_started = true;
         } else {
-            fprintf(stderr, "smoothscroll: warning: failed to start system tray (code %d)\n", (int)tray_rc);
+            fprintf(stderr, "bloodscroll: warning: failed to start system tray (code %d)\n", (int)tray_rc);
             (void)fflush(stderr);
         }
     }
@@ -957,7 +957,7 @@ int32_t ssb_hook_run(
                     DWORD err = GetLastError();
                     fprintf(
                         stderr,
-                        "smoothscroll: warning: config watcher stopped for '%s' (win32 error %lu)\n",
+                        "bloodscroll: warning: config watcher stopped for '%s' (win32 error %lu)\n",
                         watcher.display_path,
                         (unsigned long)err
                     );

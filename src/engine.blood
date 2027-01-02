@@ -1,5 +1,5 @@
 /// Pure scroll engine driving Spikes 1 (Observe), 2 (Reemit), and 3 (Smooth).
-namespace smoothscroll
+namespace bloodscroll
 
 /// Operating mode corresponding to the three spikes in `docs/IDEA.md`.
 @derive(Copy, Eq, Show)

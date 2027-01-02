@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Idempotent, non-interactive environment setup for SmoothScrollInBlood.
+# Idempotent, non-interactive environment setup for BloodScroll.
 # Installs pinned Blood 0.0.26 and Task v3.55.0 (plus clang if missing on Debian/Ubuntu).
 set -euo pipefail
 

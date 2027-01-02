@@ -1,5 +1,5 @@
 /// C FFI binding and call-scoped callback trampoline using `std.hot` for safe persistent state.
-namespace smoothscroll
+namespace bloodscroll
 
 /// Matches `ssb_raw_wheel_event_t` in `native/include/ssb_hook.h` (40 bytes, no padding).
 @repr(C) @derive(Copy, Eq, Show)

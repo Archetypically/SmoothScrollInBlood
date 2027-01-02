@@ -1,4 +1,4 @@
-namespace smoothscroll
+namespace bloodscroll
 
 priv fn make_event(delta: i32, horizontal: u32, flags: u32, extra: u64, time_us: u64) -> RawWheelEvent {
     RawWheelEvent {

@@ -1,4 +1,4 @@
-namespace smoothscroll
+namespace bloodscroll
 
 priv layer FakeSupportedHook: HookBackend {
     fn is_supported() -> bool { true }
@@ -54,10 +54,10 @@ test "default_config_path_for resolves Windows APPDATA path" {
         assert default_config_path_for(.Windows) == .None
 
         std.sys.Env.Test.set("APPDATA", "C:\\Users\\alice\\AppData\\Roaming")
-        assert default_config_path_for(.Windows) == .Some("C:\\Users\\alice\\AppData\\Roaming\\SmoothScrollInBlood\\config.json")
+        assert default_config_path_for(.Windows) == .Some("C:\\Users\\alice\\AppData\\Roaming\\BloodScroll\\config.json")
 
         std.sys.Env.Test.set("APPDATA", "C:\\Users\\alice\\AppData\\Roaming\\")
-        assert default_config_path_for(.Windows) == .Some("C:\\Users\\alice\\AppData\\Roaming\\SmoothScrollInBlood\\config.json")
+        assert default_config_path_for(.Windows) == .Some("C:\\Users\\alice\\AppData\\Roaming\\BloodScroll\\config.json")
     }
 }
 
@@ -71,23 +71,23 @@ test "default_config_path_for resolves POSIX XDG_CONFIG_HOME and HOME fallbacks"
         assert default_config_path_for(.Posix) == .None
 
         std.sys.Env.Test.set("HOME", "/home/alice")
-        assert default_config_path_for(.Posix) == .Some("/home/alice/.config/smoothscroll/config.json")
+        assert default_config_path_for(.Posix) == .Some("/home/alice/.config/bloodscroll/config.json")
 
         std.sys.Env.Test.set("HOME", "/home/alice/")
-        assert default_config_path_for(.Posix) == .Some("/home/alice/.config/smoothscroll/config.json")
+        assert default_config_path_for(.Posix) == .Some("/home/alice/.config/bloodscroll/config.json")
 
         std.sys.Env.Test.set("XDG_CONFIG_HOME", "/custom/xdg")
-        assert default_config_path_for(.Posix) == .Some("/custom/xdg/smoothscroll/config.json")
+        assert default_config_path_for(.Posix) == .Some("/custom/xdg/bloodscroll/config.json")
 
         std.sys.Env.Test.set("XDG_CONFIG_HOME", "/custom/xdg/")
-        assert default_config_path_for(.Posix) == .Some("/custom/xdg/smoothscroll/config.json")
+        assert default_config_path_for(.Posix) == .Some("/custom/xdg/bloodscroll/config.json")
     }
 }
 
 test "load_or_init_config_for initializes default config on Windows and POSIX first run" {
     provide { std.sys.Env.Test, std.sys.MemFs } {
         std.sys.Env.Test.set("APPDATA", "C:\\Users\\alice\\AppData\\Roaming")
-        let win_expected = "C:\\Users\\alice\\AppData\\Roaming\\SmoothScrollInBlood\\config.json"
+        let win_expected = "C:\\Users\\alice\\AppData\\Roaming\\BloodScroll\\config.json"
 
         let first_win = load_or_init_config_for(.None, true, .Windows)?
         assert first_win.initialized
@@ -106,7 +106,7 @@ test "load_or_init_config_for initializes default config on Windows and POSIX fi
 
     provide { std.sys.Env.Test, std.sys.MemFs } {
         std.sys.Env.Test.set("XDG_CONFIG_HOME", "/xdg/config")
-        let xdg_expected = "/xdg/config/smoothscroll/config.json"
+        let xdg_expected = "/xdg/config/bloodscroll/config.json"
 
         let first_xdg = load_or_init_config_for(.None, true, .Posix)?
         assert first_xdg.initialized
@@ -123,7 +123,7 @@ test "load_or_init_config_for initializes default config on Windows and POSIX fi
 
     provide { std.sys.Env.Test, std.sys.MemFs } {
         std.sys.Env.Test.set("HOME", "/home/alice")
-        let home_expected = "/home/alice/.config/smoothscroll/config.json"
+        let home_expected = "/home/alice/.config/bloodscroll/config.json"
 
         let first_home = load_or_init_config_for(.None, true, .Posix)?
         assert first_home.initialized
@@ -137,7 +137,7 @@ test "load_or_init_config_for initializes default config on Windows and POSIX fi
 test "load_or_init_config_for preserves existing default config without rewriting" {
     provide { std.sys.Env.Test, std.sys.MemFs } {
         std.sys.Env.Test.set("HOME", "/home/alice")
-        let path = "/home/alice/.config/smoothscroll/config.json"
+        let path = "/home/alice/.config/bloodscroll/config.json"
         let raw = "{\"step_size\": 240, \"excluded_apps\": []}"
         write_parent_and_text(path, .Posix, raw)?
 
@@ -155,7 +155,7 @@ test "load_or_init_config_for skips disk writes when init_default is false or en
         std.sys.Env.Test.set("HOME", "/home/alice")
         let loaded = load_or_init_config_for(.None, false, .Posix)?
         assert !loaded.initialized
-        assert loaded.path == .Some("/home/alice/.config/smoothscroll/config.json")
+        assert loaded.path == .Some("/home/alice/.config/bloodscroll/config.json")
         assert loaded.config == Config.default()
         assert_memfs_empty()?
     }
@@ -172,7 +172,7 @@ test "load_or_init_config_for skips disk writes when init_default is false or en
 test "load_or_init_config_for explicit path overrides missing or corrupt default config" {
     provide { std.sys.Env.Test, std.sys.MemFs } {
         std.sys.Env.Test.set("HOME", "/home/alice")
-        let default_path = "/home/alice/.config/smoothscroll/config.json"
+        let default_path = "/home/alice/.config/bloodscroll/config.json"
         std.sys.write_text("custom.json", "{\"step_size\":200}")?
 
         let loaded_missing_default = load_or_init_config_for(.Some("custom.json"), true, .Posix)?
@@ -206,7 +206,7 @@ test "load_or_init_config_for propagates missing explicit file and corrupt defau
 
     provide { std.sys.Env.Test, std.sys.MemFs } {
         std.sys.Env.Test.set("HOME", "/home/alice")
-        let default_path = "/home/alice/.config/smoothscroll/config.json"
+        let default_path = "/home/alice/.config/bloodscroll/config.json"
         let corrupt = "{not valid json"
         write_parent_and_text(default_path, .Posix, corrupt)?
 
@@ -227,7 +227,7 @@ test "CLI --version and --help are side-effect-free" {
         seed_host_env()
         let code = run_cli(["--version"])?
         assert code == 0u8
-        assert std.sys.Stdio.Capture.stdout_text()? == "smoothscroll 0.1.0 (blood 0.0.26)\n"
+        assert std.sys.Stdio.Capture.stdout_text()? == "bloodscroll 0.1.0 (blood 0.0.26)\n"
         assert_memfs_empty()?
     }
 
@@ -235,7 +235,7 @@ test "CLI --version and --help are side-effect-free" {
         seed_host_env()
         let code = run_cli(["--help"])?
         assert code == 0u8
-        assert std.sys.Stdio.Capture.stdout_text()?.contains("Usage: smoothscroll")
+        assert std.sys.Stdio.Capture.stdout_text()?.contains("Usage: bloodscroll")
         assert_memfs_empty()?
     }
 }

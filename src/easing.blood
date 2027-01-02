@@ -1,5 +1,5 @@
 /// Normalized ease-out curves for smooth wheel animations.
-namespace smoothscroll
+namespace bloodscroll
 
 /// Evaluates `curve` at normalized progress `t`, clamped to `[0.0, 1.0]`.
 /// Guarantees `evaluate(c, 0.0) == 0.0` and `evaluate(c, 1.0) == 1.0`.

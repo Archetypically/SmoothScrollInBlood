@@ -1,5 +1,5 @@
 /// Per-axis animation queue with additive impulses, direction reversal, and exact delta conservation.
-namespace smoothscroll
+namespace bloodscroll
 
 @derive(Copy, Eq, Show)
 pub struct ScrollPulse {

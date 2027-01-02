@@ -1,8 +1,8 @@
-1 ICON "smoothscroll.ico"
+1 ICON "bloodscroll.ico"
 1 24 "installer.manifest"
 
-101 RCDATA "smoothscroll.exe"
-102 RCDATA "smoothscroll.com"
+101 RCDATA "bloodscroll.exe"
+102 RCDATA "bloodscroll.com"
 
 1 VERSIONINFO
 FILEVERSION     0,1,0,0
@@ -17,13 +17,13 @@ BEGIN
     BEGIN
         BLOCK "040904B0"
         BEGIN
-            VALUE "CompanyName",      "SmoothScrollInBlood\0"
-            VALUE "FileDescription",  "SmoothScrollInBlood Installer\0"
+            VALUE "CompanyName",      "BloodScroll\0"
+            VALUE "FileDescription",  "BloodScroll Installer\0"
             VALUE "FileVersion",      "0.1.0\0"
-            VALUE "InternalName",     "SmoothScrollInBlood-Setup\0"
-            VALUE "LegalCopyright",   "Copyright (c) 2026 SmoothScrollInBlood contributors\0"
-            VALUE "OriginalFilename", "SmoothScrollInBlood-Setup.exe\0"
-            VALUE "ProductName",      "SmoothScrollInBlood\0"
+            VALUE "InternalName",     "BloodScroll-Setup\0"
+            VALUE "LegalCopyright",   "Copyright (c) 2026 BloodScroll contributors\0"
+            VALUE "OriginalFilename", "BloodScroll-Setup.exe\0"
+            VALUE "ProductName",      "BloodScroll\0"
             VALUE "ProductVersion",   "0.1.0\0"
         END
     END

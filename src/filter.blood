@@ -1,5 +1,5 @@
 /// Wheel event classification: self-injection guard, modifier pass-through, fine-delta pass-through, and app exclusions.
-namespace smoothscroll
+namespace bloodscroll
 
 /// Standard Windows mouse-wheel notch unit (`WHEEL_DELTA`).
 pub const WHEEL_DELTA: i32 = 120

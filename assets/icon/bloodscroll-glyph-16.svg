@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
-  <title>SmoothScrollInBlood (16 px tray glyph)</title>
+  <title>BloodScroll (16 px tray glyph)</title>
   <!-- Pixel-aligned: 1 px outline on half-pixel coordinates. Dark outline keeps the
        warm-white body legible on light taskbars; the body itself reads on dark ones. -->
   <rect x="4.5" y="0.5" width="7" height="15" rx="3.5" fill="#FBF8F3" stroke="#2B2325" stroke-width="1"/>

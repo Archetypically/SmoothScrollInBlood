@@ -1,11 +1,11 @@
-/// CLI entry point for SmoothScrollInBlood (Spikes 1-3).
-namespace smoothscroll
+/// CLI entry point for BloodScroll (Spikes 1-3).
+namespace bloodscroll
 
 pub const APP_VERSION: str = "0.1.0"
 pub const BLOOD_VERSION: str = "0.0.26"
 
-pub const WIN_CONFIG_DIR: str = "SmoothScrollInBlood"
-pub const POSIX_CONFIG_DIR: str = "smoothscroll"
+pub const WIN_CONFIG_DIR: str = "BloodScroll"
+pub const POSIX_CONFIG_DIR: str = "bloodscroll"
 pub const CONFIG_FILE_NAME: str = "config.json"
 
 @derive(cli.Command)
@@ -409,13 +409,13 @@ priv fn write_err_best_effort(msg: str) -> bool needs { std.sys.Stdio } {
 /// Executes the CLI command with injectable `Env`, `Stdio`, `Fs`, and `HookBackend` services.
 pub fn run_cli(raw_args: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs, HookBackend } fails { std.sys.IoError } {
     let args = try {
-        cli.parse_spec<CliArgs>(cli.describe<CliArgs>("smoothscroll"), raw_args)?
+        cli.parse_spec<CliArgs>(cli.describe<CliArgs>("bloodscroll"), raw_args)?
     } catch {
         u => { return cli.report(u) }
     }
 
     if args.version {
-        std.sys.Stdio.write_out("smoothscroll $APP_VERSION (blood $BLOOD_VERSION)\n")?
+        std.sys.Stdio.write_out("bloodscroll $APP_VERSION (blood $BLOOD_VERSION)\n")?
         return 0u8
     }
 
@@ -426,7 +426,7 @@ pub fn run_cli(raw_args: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Stdio, std
 
     let offline_mode = args.dump_config || args.motion_trace
     if !offline_mode && !HookBackend.is_supported() {
-        std.sys.Stdio.write_err_bytes("smoothscroll: live WH_MOUSE_LL wheel hook is Windows-only.\n")?
+        std.sys.Stdio.write_err_bytes("bloodscroll: live WH_MOUSE_LL wheel hook is Windows-only.\n")?
         std.sys.Stdio.write_err_bytes("Run 'task test' for cross-platform callback/easing tests, 'task motion-trace' for offline simulation, or 'task spike:1|2|3' on Windows.\n")?
         return 2u8
     }
@@ -468,7 +468,7 @@ pub fn run_cli(raw_args: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Stdio, std
 
     if loaded.initialized {
         if loaded.path is .Some(cfg_path) {
-            let _ = write_out_best_effort("smoothscroll: created default config at $cfg_path\n")
+            let _ = write_out_best_effort("bloodscroll: created default config at $cfg_path\n")
         }
     }
 
@@ -478,18 +478,18 @@ pub fn run_cli(raw_args: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Stdio, std
     }
     let log_events = mode is .Observe | .Reemit
     if engine.is_paused() {
-        let _ = write_out_best_effort("smoothscroll: starting mode=${args.mode} (paused; Ctrl+C to stop)\n")
+        let _ = write_out_best_effort("bloodscroll: starting mode=${args.mode} (paused; Ctrl+C to stop)\n")
     } else {
-        let _ = write_out_best_effort("smoothscroll: starting mode=${args.mode} (Ctrl+C to stop)\n")
+        let _ = write_out_best_effort("bloodscroll: starting mode=${args.mode} (Ctrl+C to stop)\n")
     }
     let rc = HookBackend.run(move engine, loaded.path, log_events, !args.no_tray)
     if rc == SSB_OK {
         0u8
     } else if rc == SSB_ERR_ALREADY_RUNNING {
-        let _ = write_err_best_effort("smoothscroll: another instance is already running\n")
+        let _ = write_err_best_effort("bloodscroll: another instance is already running\n")
         1u8
     } else {
-        let _ = write_err_best_effort("smoothscroll: hook exited with code $rc\n")
+        let _ = write_err_best_effort("bloodscroll: hook exited with code $rc\n")
         1u8
     }
 }

@@ -25,8 +25,8 @@ static int g_failed = 0;
 static void test_normalize_dir(void) {
     wchar_t out[256];
 
-    ASSERT_TRUE(ssb_inst_normalize_dir(L"  C:/Users/Test/Programs/SmoothScrollInBlood/  ", out, 256u));
-    ASSERT_WSTR_EQ(out, L"C:\\Users\\Test\\Programs\\SmoothScrollInBlood");
+    ASSERT_TRUE(ssb_inst_normalize_dir(L"  C:/Users/Test/Programs/BloodScroll/  ", out, 256u));
+    ASSERT_WSTR_EQ(out, L"C:\\Users\\Test\\Programs\\BloodScroll");
 
     ASSERT_TRUE(ssb_inst_normalize_dir(L"C:\\", out, 256u));
     ASSERT_WSTR_EQ(out, L"C:\\");
@@ -71,7 +71,7 @@ static void test_parse_args(void) {
     ssb_inst_options_init(&opt);
 
     wchar_t *argv1[] = {
-        L"SmoothScrollInBlood-Setup.exe",
+        L"BloodScroll-Setup.exe",
         L"--silent",
         L"--no-autostart",
         L"--no-path",
@@ -90,7 +90,7 @@ static void test_parse_args(void) {
 
     ssb_inst_options_init(&opt);
     wchar_t *argv2[] = {
-        L"SmoothScrollInBlood-Uninstall.exe",
+        L"BloodScroll-Uninstall.exe",
         L"--uninstall",
         L"--remove-config",
         L"/S"
@@ -101,7 +101,7 @@ static void test_parse_args(void) {
     ASSERT_TRUE(opt.remove_config);
 
     ssb_inst_options_init(&opt);
-    wchar_t *argv3[] = { L"C:\\Programs\\SmoothScrollInBlood\\SmoothScrollInBlood-Uninstall.exe" };
+    wchar_t *argv3[] = { L"C:\\Programs\\BloodScroll\\BloodScroll-Uninstall.exe" };
     ASSERT_TRUE(ssb_inst_parse_args(1, argv3, &opt));
     ASSERT_TRUE(opt.uninstall);
     ASSERT_TRUE(!opt.silent);

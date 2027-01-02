@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="SmoothScrollInBlood settings panel for tuning scroll feel, easing curves, rapid-flick acceleration, passthrough rules, and per-application profiles." />
+  <meta name="description" content="BloodScroll settings panel for tuning scroll feel, easing curves, rapid-flick acceleration, passthrough rules, and per-application profiles." />
   <meta name="theme-color" content="#ede7df" id="meta-theme-color" />
-  <title>SmoothScrollInBlood Settings</title>
+  <title>BloodScroll Settings</title>
   <style>
-    /* Hallmark · built: SmoothScrollInBlood Settings · scope: app · palette: warm porcelain and oxblood glass · posture: restrained */
+    /* Hallmark · built: BloodScroll Settings · scope: app · palette: warm porcelain and oxblood glass · posture: restrained */
     /* Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V5 · weakest: E, resolved compositor-only indicators, 3:1 control borders, 320px reflow, and full keyboard/modal a11y */
 
     :root {
@@ -44,7 +44,7 @@
       --dur-ui: 190ms;
       --dur-panel: 220ms;
 
-      /* Light theme: Warm Stone Porcelain & Deep Oxblood Glass (from assets/icon/smoothscroll.svg) */
+      /* Light theme: Warm Stone Porcelain & Deep Oxblood Glass (from assets/icon/bloodscroll.svg) */
       --bg-canvas: oklch(93.8% 0.011 72);
       --bg-surface: oklch(97.8% 0.007 72);
       --bg-well: oklch(92.2% 0.012 70);
@@ -2079,8 +2079,8 @@
             </svg>
           </div>
           <div class="brand-text">
-            <h1 class="brand-title">SmoothScrollInBlood</h1>
-            <p class="brand-path" title="%APPDATA%\SmoothScrollInBlood\config.json">%APPDATA%\SmoothScrollInBlood\config.json</p>
+            <h1 class="brand-title">BloodScroll</h1>
+            <p class="brand-path" title="%APPDATA%\BloodScroll\config.json">%APPDATA%\BloodScroll\config.json</p>
           </div>
         </div>
 
@@ -3970,7 +3970,7 @@ Sed vel lacus. Mauris nibh felis, adipiscing varius, adipiscing in, lacinia vel,
             renderPauseState();
             return;
           } catch (_) {
-            showToast("Could not reach SmoothScrollInBlood to toggle pause");
+            showToast("Could not reach BloodScroll to toggle pause");
             return;
           }
         }
@@ -4050,7 +4050,7 @@ Sed vel lacus. Mauris nibh felis, adipiscing varius, adipiscing in, lacinia vel,
             updateDirtyState();
             return;
           } catch (_) {
-            showToast("Could not reach SmoothScrollInBlood to save config.json");
+            showToast("Could not reach BloodScroll to save config.json");
             btnSave.disabled = false;
             return;
           }

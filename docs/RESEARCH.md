@@ -1,4 +1,4 @@
-# Technical Research: SmoothScrollInBlood
+# Technical Research: BloodScroll
 
 Verified against `anomalyco/blood` `v0.0.26` and `anomalyco/switchblade` on December 29, 2026.
 
@@ -17,7 +17,7 @@ Verified against `anomalyco/blood` `v0.0.26` and `anomalyco/switchblade` on Dece
   - Visual Studio Build Tools with C++ desktop workload and Windows 10/11 SDK.
   - LF line endings (enforced via `.gitattributes`).
 - **Cross-host verification from Linux:**
-  - `blood build smoothscroll.main --emit ir --target x86_64-pc-windows-msvc -o build/win-ir` verifies Blood codegen and type/ABI lowering for Windows x64 without requiring a Windows SDK locally.
+  - `blood build bloodscroll.main --emit ir --target x86_64-pc-windows-msvc -o build/win-ir` verifies Blood codegen and type/ABI lowering for Windows x64 without requiring a Windows SDK locally.
 - **Native PE metadata & subsystem:**
   - Blood supports `windows: Windows { icon, product, description, company, copyright }` directly in `package.blood` (no `rc.exe` needed).
   - Spikes 1–3 keep the console subsystem so stdout logging works directly on Windows. For the tray milestone (Milestone 4), add `ld_flags: ["-Wl,/SUBSYSTEM:WINDOWS"]` to `ffi.windows`.
@@ -76,7 +76,7 @@ Verified against `anomalyco/blood` `v0.0.26` and `anomalyco/switchblade` on Dece
 ## 5. Configuration Format
 
 - JSON using Blood's built-in `std.json` (`@derive(std.Json)`): zero external dependencies, offline-friendly, strict decoding with line/column errors.
-- Default user path: `%APPDATA%\SmoothScrollInBlood\config.json` on Windows (`$XDG_CONFIG_HOME/smoothscroll/config.json` or `$HOME/.config/smoothscroll/config.json` on POSIX); initialized on first live run and overridable via `--config PATH`.
+- Default user path: `%APPDATA%\BloodScroll\config.json` on Windows (`$XDG_CONFIG_HOME/bloodscroll/config.json` or `$HOME/.config/bloodscroll/config.json` on POSIX); initialized on first live run and overridable via `--config PATH`.
 - `pkg/toml` is a clean optional alternative later if comment-preserving human editing is needed.
 
 ## 6. Tray & Settings UI Roadmap

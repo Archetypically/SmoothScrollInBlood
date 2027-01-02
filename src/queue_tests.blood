@@ -1,4 +1,4 @@
-namespace smoothscroll
+namespace bloodscroll
 
 priv fn drain_axis(mut q: AxisQueue, start_us: u64, step_us: u64, max_steps: u64) -> i64 {
     let total = 0i64
