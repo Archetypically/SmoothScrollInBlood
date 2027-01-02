@@ -1,10 +1,10 @@
 version: '3'
 
 vars:
-  BIN: build/smoothscroll{{exeExt}}
-  CLI_BIN: '{{if eq OS "windows"}}build/smoothscroll.com{{else}}build/smoothscroll{{end}}'
-  COM_BIN: build/smoothscroll.com
-  INSTALLER_BIN: build/SmoothScrollInBlood-Setup.exe
+  BIN: build/bloodscroll{{exeExt}}
+  CLI_BIN: '{{if eq OS "windows"}}build/bloodscroll.com{{else}}build/bloodscroll{{end}}'
+  COM_BIN: build/bloodscroll.com
+  INSTALLER_BIN: build/BloodScroll-Setup.exe
   WIN_IR_DIR: build/win-ir
 
 tasks:
@@ -103,7 +103,7 @@ tasks:
       - ./build/installer_win_tests.exe
 
   build:com:
-    desc: Build Windows .com console CLI shim alongside smoothscroll.exe (Windows)
+    desc: Build Windows .com console CLI shim alongside bloodscroll.exe (Windows)
     platforms: [windows]
     cmds:
       - mkdir -p build
@@ -123,21 +123,21 @@ tasks:
       - task: build:com
 
   build:
-    desc: Build release binary (plus smoothscroll.com shim on Windows)
+    desc: Build release binary (plus bloodscroll.com shim on Windows)
     cmds:
       - mkdir -p build
-      - blood build smoothscroll.main -o {{.BIN}}
+      - blood build bloodscroll.main -o {{.BIN}}
       - task: build:com-if-windows
 
   build:dev:
-    desc: Build dev binary (plus smoothscroll.com shim on Windows)
+    desc: Build dev binary (plus bloodscroll.com shim on Windows)
     cmds:
       - mkdir -p build
-      - blood build --dev smoothscroll.main -o {{.BIN}}
+      - blood build --dev bloodscroll.main -o {{.BIN}}
       - task: build:com-if-windows
 
   build:installer:
-    desc: Build single-file native Windows installer SmoothScrollInBlood-Setup.exe (Windows)
+    desc: Build single-file native Windows installer BloodScroll-Setup.exe (Windows)
     platforms: [windows]
     deps: [build]
     cmds:
@@ -160,14 +160,14 @@ tasks:
     desc: Emit Windows x64 LLVM IR (x86_64-pc-windows-msvc)
     cmds:
       - mkdir -p {{.WIN_IR_DIR}}
-      - blood build smoothscroll.main --emit ir --target x86_64-pc-windows-msvc -o {{.WIN_IR_DIR}}
+      - blood build bloodscroll.main --emit ir --target x86_64-pc-windows-msvc -o {{.WIN_IR_DIR}}
 
   smoke:
     desc: Smoke-test CLI flags (--version, --help, --dump-config, --motion-trace)
     deps: [build]
     cmds:
-      - ./{{.CLI_BIN}} --version | grep -q "smoothscroll "
-      - ./{{.CLI_BIN}} --help | grep -q "smoothscroll"
+      - ./{{.CLI_BIN}} --version | grep -q "bloodscroll "
+      - ./{{.CLI_BIN}} --help | grep -q "bloodscroll"
       - ./{{.CLI_BIN}} --dump-config | grep -q "step_size"
       - ./{{.CLI_BIN}} --motion-trace | grep -q "conserved=true"
 
@@ -186,13 +186,13 @@ tasks:
           win_dir="$smoke_dir"
         fi
         ./{{.INSTALLER_BIN}} --silent --no-launch --no-autostart --no-path --dir "$win_dir"
-        test -f "$smoke_dir/smoothscroll.exe"
-        test -f "$smoke_dir/smoothscroll.com"
-        test -f "$smoke_dir/SmoothScrollInBlood-Uninstall.exe"
-        "$smoke_dir/smoothscroll.com" --version | grep -q "smoothscroll "
+        test -f "$smoke_dir/bloodscroll.exe"
+        test -f "$smoke_dir/bloodscroll.com"
+        test -f "$smoke_dir/BloodScroll-Uninstall.exe"
+        "$smoke_dir/bloodscroll.com" --version | grep -q "bloodscroll "
         ./{{.INSTALLER_BIN}} --uninstall --silent --dir "$win_dir"
-        test ! -f "$smoke_dir/smoothscroll.exe"
-        test ! -f "$smoke_dir/smoothscroll.com"
+        test ! -f "$smoke_dir/bloodscroll.exe"
+        test ! -f "$smoke_dir/bloodscroll.com"
         rm -rf "$smoke_dir"
 
   motion-trace:
@@ -202,7 +202,7 @@ tasks:
       - ./{{.CLI_BIN}} --motion-trace {{.CLI_ARGS}}
 
   run:
-    desc: Build and run SmoothScrollInBlood (pass args after --)
+    desc: Build and run BloodScroll (pass args after --)
     deps: [build]
     cmds:
       - ./{{.CLI_BIN}} {{.CLI_ARGS}}

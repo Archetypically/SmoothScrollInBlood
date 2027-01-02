@@ -1,10 +1,10 @@
-/* SmoothScrollInBlood — Native Windows Installer & Uninstaller.
+/* BloodScroll — Native Windows Installer & Uninstaller.
  *
  * A single-file, zero-dependency Win32 installer built in pure C11:
- * - Warm Porcelain & Oxblood visual theme derived from assets/icon/smoothscroll.svg,
+ * - Warm Porcelain & Oxblood visual theme derived from assets/icon/bloodscroll.svg,
  *   with automatic Windows light/dark mode and Windows 11 DWM titlebar blending.
- * - Per-user installation to %LOCALAPPDATA%\Programs\SmoothScrollInBlood (no UAC).
- * - Embeds smoothscroll.exe (RCDATA 101) and smoothscroll.com (RCDATA 102).
+ * - Per-user installation to %LOCALAPPDATA%\Programs\BloodScroll (no UAC).
+ * - Embeds bloodscroll.exe (RCDATA 101) and bloodscroll.com (RCDATA 102).
  * - Supports full interactive GUI flow and headless CLI flags (--silent, --uninstall,
  *   --dir <path>, --no-autostart, --no-path, --no-launch, --remove-config). */
 #ifndef _WIN32_WINNT
@@ -28,11 +28,11 @@
 #include <string.h>
 #include <wchar.h>
 
-#define SSB_INST_APP_NAME       L"SmoothScrollInBlood"
+#define SSB_INST_APP_NAME       L"BloodScroll"
 #define SSB_INST_VERSION        L"0.1.0"
-#define SSB_INST_PUBLISHER      L"SmoothScrollInBlood"
-#define SSB_INST_TRAY_CLASS     L"SmoothScrollInBloodHiddenTray"
-#define SSB_INST_WND_CLASS      L"SmoothScrollInBloodInstallerWnd"
+#define SSB_INST_PUBLISHER      L"BloodScroll"
+#define SSB_INST_TRAY_CLASS     L"BloodScrollHiddenTray"
+#define SSB_INST_WND_CLASS      L"BloodScrollInstallerWnd"
 
 #define SSB_INST_RES_ICON       1
 #define SSB_INST_RES_EXE        101
@@ -41,9 +41,9 @@
 #define SSB_INST_PATH_CAP       1024u
 #define SSB_INST_ENV_PATH_CAP   32768u
 
-#define SSB_INST_UNINSTALL_KEY  L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\SmoothScrollInBlood"
+#define SSB_INST_UNINSTALL_KEY  L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\BloodScroll"
 #define SSB_INST_AUTOSTART_KEY  L"Software\\Microsoft\\Windows\\CurrentVersion\\Run"
-#define SSB_INST_AUTOSTART_VAL  L"SmoothScrollInBlood"
+#define SSB_INST_AUTOSTART_VAL  L"BloodScroll"
 
 #define SSB_WM_INST_PROGRESS    (WM_APP + 10u)
 #define SSB_WM_INST_DONE        (WM_APP + 11u)
@@ -854,24 +854,24 @@ static bool ssb_inst_perform_install(HWND hwnd, const SsbInstOptions *opt, wchar
     wchar_t exe_path[SSB_INST_PATH_CAP];
     wchar_t com_path[SSB_INST_PATH_CAP];
     wchar_t uninst_path[SSB_INST_PATH_CAP];
-    if (!ssb_inst_join_path(opt->install_dir, L"smoothscroll.exe", exe_path, SSB_INST_PATH_CAP) ||
-        !ssb_inst_join_path(opt->install_dir, L"smoothscroll.com", com_path, SSB_INST_PATH_CAP) ||
-        !ssb_inst_join_path(opt->install_dir, L"SmoothScrollInBlood-Uninstall.exe", uninst_path, SSB_INST_PATH_CAP)) {
+    if (!ssb_inst_join_path(opt->install_dir, L"bloodscroll.exe", exe_path, SSB_INST_PATH_CAP) ||
+        !ssb_inst_join_path(opt->install_dir, L"bloodscroll.com", com_path, SSB_INST_PATH_CAP) ||
+        !ssb_inst_join_path(opt->install_dir, L"BloodScroll-Uninstall.exe", uninst_path, SSB_INST_PATH_CAP)) {
         (void)swprintf(err_buf, err_cap, L"Install directory path is too long.");
         return false;
     }
 
     DWORD exe_sz = 0u;
     DWORD com_sz = 0u;
-    ssb_inst_report_progress(hwnd, 45, L"Installing smoothscroll.exe...");
+    ssb_inst_report_progress(hwnd, 45, L"Installing bloodscroll.exe...");
     if (!ssb_inst_extract_resource(SSB_INST_RES_EXE, exe_path, &exe_sz)) {
-        (void)swprintf(err_buf, err_cap, L"Failed to write smoothscroll.exe. Make sure it is not locked by another process.");
+        (void)swprintf(err_buf, err_cap, L"Failed to write bloodscroll.exe. Make sure it is not locked by another process.");
         return false;
     }
 
-    ssb_inst_report_progress(hwnd, 60, L"Installing smoothscroll.com CLI shim...");
+    ssb_inst_report_progress(hwnd, 60, L"Installing bloodscroll.com CLI shim...");
     if (!ssb_inst_extract_resource(SSB_INST_RES_COM, com_path, &com_sz)) {
-        (void)swprintf(err_buf, err_cap, L"Failed to write smoothscroll.com.");
+        (void)swprintf(err_buf, err_cap, L"Failed to write bloodscroll.com.");
         return false;
     }
 
@@ -885,7 +885,7 @@ static bool ssb_inst_perform_install(HWND hwnd, const SsbInstOptions *opt, wchar
     ssb_inst_report_progress(hwnd, 82, L"Creating Start Menu shortcut...");
     (void)ssb_inst_create_shortcut(exe_path, opt->install_dir);
 
-    ssb_inst_report_progress(hwnd, 90, L"Registering SmoothScrollInBlood...");
+    ssb_inst_report_progress(hwnd, 90, L"Registering BloodScroll...");
     if (!ssb_inst_write_uninstall_reg(opt->install_dir, exe_path, uninst_path, exe_sz + com_sz)) {
         (void)swprintf(err_buf, err_cap, L"Failed to write Windows uninstall registration.");
         return false;
@@ -899,7 +899,7 @@ static bool ssb_inst_perform_install(HWND hwnd, const SsbInstOptions *opt, wchar
     }
 
     if (opt->launch_after) {
-        ssb_inst_report_progress(hwnd, 96, L"Launching SmoothScrollInBlood...");
+        ssb_inst_report_progress(hwnd, 96, L"Launching BloodScroll...");
         (void)ShellExecuteW(NULL, L"open", exe_path, NULL, opt->install_dir, SW_SHOWNORMAL);
     }
 
@@ -910,7 +910,7 @@ static bool ssb_inst_perform_install(HWND hwnd, const SsbInstOptions *opt, wchar
 static bool ssb_inst_perform_uninstall(HWND hwnd, const SsbInstOptions *opt, wchar_t *err_buf, size_t err_cap) {
     (void)err_buf;
     (void)err_cap;
-    ssb_inst_report_progress(hwnd, 15, L"Stopping SmoothScrollInBlood...");
+    ssb_inst_report_progress(hwnd, 15, L"Stopping BloodScroll...");
     ssb_inst_stop_running();
 
     ssb_inst_report_progress(hwnd, 35, L"Removing shortcuts and startup entry...");
@@ -928,10 +928,10 @@ static bool ssb_inst_perform_uninstall(HWND hwnd, const SsbInstOptions *opt, wch
     wchar_t exe_path[SSB_INST_PATH_CAP];
     wchar_t com_path[SSB_INST_PATH_CAP];
     wchar_t uninst_path[SSB_INST_PATH_CAP];
-    if (ssb_inst_join_path(opt->install_dir, L"smoothscroll.exe", exe_path, SSB_INST_PATH_CAP)) {
+    if (ssb_inst_join_path(opt->install_dir, L"bloodscroll.exe", exe_path, SSB_INST_PATH_CAP)) {
         (void)DeleteFileW(exe_path);
     }
-    if (ssb_inst_join_path(opt->install_dir, L"smoothscroll.com", com_path, SSB_INST_PATH_CAP)) {
+    if (ssb_inst_join_path(opt->install_dir, L"bloodscroll.com", com_path, SSB_INST_PATH_CAP)) {
         (void)DeleteFileW(com_path);
     }
 
@@ -949,7 +949,7 @@ static bool ssb_inst_perform_uninstall(HWND hwnd, const SsbInstOptions *opt, wch
         }
     }
 
-    if (ssb_inst_join_path(opt->install_dir, L"SmoothScrollInBlood-Uninstall.exe", uninst_path, SSB_INST_PATH_CAP)) {
+    if (ssb_inst_join_path(opt->install_dir, L"BloodScroll-Uninstall.exe", uninst_path, SSB_INST_PATH_CAP)) {
         wchar_t self_path[SSB_INST_PATH_CAP];
         DWORD self_len = GetModuleFileNameW(NULL, self_path, SSB_INST_PATH_CAP);
         if (self_len > 0u && self_len < SSB_INST_PATH_CAP && ssb_inst_str_eq_ci(self_path, uninst_path)) {
@@ -1211,7 +1211,7 @@ static void ssb_paint_installer(HWND hwnd, HDC hdc, RECT client) {
         g_rc_opt_path = (RECT){ card2.left + ssb_scale(6), ry, card2.right - ssb_scale(6), ry + row_h };
         ssb_draw_checkbox_row(
             hdc, g_rc_opt_path, g_opt.add_to_path, g_hover_id == HIT_OPT_PATH,
-            L"Add smoothscroll to user PATH", L"Use the smoothscroll CLI shim from any terminal",
+            L"Add bloodscroll to user PATH", L"Use the bloodscroll CLI shim from any terminal",
             f_row, f_sub, &pal
         );
         ry += row_h;
@@ -1229,7 +1229,7 @@ static void ssb_paint_installer(HWND hwnd, HDC hdc, RECT client) {
         g_rc_primary_btn = (RECT){ pad, bottom_y - btn_h, w - pad, bottom_y };
         ssb_draw_button(
             hdc, g_rc_primary_btn,
-            g_existing_install ? L"Update SmoothScrollInBlood" : L"Install SmoothScrollInBlood",
+            g_existing_install ? L"Update BloodScroll" : L"Install BloodScroll",
             true, g_hover_id == HIT_PRIMARY_BTN, g_press_id == HIT_PRIMARY_BTN, f_btn, &pal
         );
 
@@ -1246,7 +1246,7 @@ static void ssb_paint_installer(HWND hwnd, HDC hdc, RECT client) {
         (void)SelectObject(hdc, f_row);
         SetTextColor(hdc, pal.ink_primary);
         RECT r_q = { card.left + ssb_scale(18), card.top + ssb_scale(18), card.right - ssb_scale(18), card.top + ssb_scale(42) };
-        (void)DrawTextW(hdc, L"Remove SmoothScrollInBlood from this PC?", -1, &r_q, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        (void)DrawTextW(hdc, L"Remove BloodScroll from this PC?", -1, &r_q, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
         (void)SelectObject(hdc, f_sub);
         SetTextColor(hdc, pal.ink_secondary);
@@ -1263,7 +1263,7 @@ static void ssb_paint_installer(HWND hwnd, HDC hdc, RECT client) {
         g_rc_opt_remove_cfg = (RECT){ card.left + ssb_scale(6), card.bottom - row_h - ssb_scale(12), card.right - ssb_scale(6), card.bottom - ssb_scale(12) };
         ssb_draw_checkbox_row(
             hdc, g_rc_opt_remove_cfg, g_opt.remove_config, g_hover_id == HIT_OPT_REMOVE_CONFIG,
-            L"Also remove configuration file", L"Deletes %APPDATA%\\SmoothScrollInBlood\\config.json",
+            L"Also remove configuration file", L"Deletes %APPDATA%\\BloodScroll\\config.json",
             f_row, f_sub, &pal
         );
 
@@ -1287,7 +1287,7 @@ static void ssb_paint_installer(HWND hwnd, HDC hdc, RECT client) {
         (void)SelectObject(hdc, f_row);
         SetTextColor(hdc, pal.ink_primary);
         RECT r_st = { card.left + ssb_scale(20), card.top + ssb_scale(24), card.right - ssb_scale(20), card.top + ssb_scale(50) };
-        (void)DrawTextW(hdc, g_uninstall_mode_ran ? L"Removing SmoothScrollInBlood..." : L"Installing SmoothScrollInBlood...", -1, &r_st, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        (void)DrawTextW(hdc, g_uninstall_mode_ran ? L"Removing BloodScroll..." : L"Installing BloodScroll...", -1, &r_st, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
         (void)SelectObject(hdc, f_sub);
         SetTextColor(hdc, pal.ink_secondary);
@@ -1382,7 +1382,7 @@ static void ssb_pick_folder(HWND hwnd) {
         if (SUCCEEDED(IFileOpenDialog_GetOptions(dlg, &opts))) {
             (void)IFileOpenDialog_SetOptions(dlg, opts | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM);
         }
-        (void)IFileOpenDialog_SetTitle(dlg, L"Choose SmoothScrollInBlood Install Folder");
+        (void)IFileOpenDialog_SetTitle(dlg, L"Choose BloodScroll Install Folder");
         if (SUCCEEDED(IFileOpenDialog_Show(dlg, hwnd))) {
             IShellItem *item = NULL;
             if (SUCCEEDED(IFileOpenDialog_GetResult(dlg, &item)) && item) {
@@ -1624,13 +1624,13 @@ static LRESULT CALLBACK ssb_inst_wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM 
         if (g_operation_ok) {
             g_view = VIEW_DONE;
             if (g_uninstall_mode_ran) {
-                (void)wcscpy_s(g_result_title, 128u, L"SmoothScrollInBlood removed");
+                (void)wcscpy_s(g_result_title, 128u, L"BloodScroll removed");
                 (void)wcscpy_s(
                     g_result_detail, 320u,
                     L"All application files, shortcuts, and startup registrations have been cleaned up."
                 );
             } else {
-                (void)wcscpy_s(g_result_title, 128u, L"SmoothScrollInBlood is ready");
+                (void)wcscpy_s(g_result_title, 128u, L"BloodScroll is ready");
                 (void)swprintf(
                     g_result_detail, 320u,
                     L"Installed to %ls.\n\nLook for the blood-drop icon in your system tray to pause, reload, or open config.json.",
@@ -1685,7 +1685,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmdline, int show) {
     wchar_t existing_dir[SSB_INST_PATH_CAP];
     if (ssb_inst_read_existing_install_dir(existing_dir, SSB_INST_PATH_CAP)) {
         wchar_t existing_exe[SSB_INST_PATH_CAP];
-        if (ssb_inst_join_path(existing_dir, L"smoothscroll.exe", existing_exe, SSB_INST_PATH_CAP) &&
+        if (ssb_inst_join_path(existing_dir, L"bloodscroll.exe", existing_exe, SSB_INST_PATH_CAP) &&
             ssb_inst_file_exists(existing_exe)) {
             g_existing_install = true;
         }
@@ -1745,7 +1745,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmdline, int show) {
     HWND hwnd = CreateWindowExW(
         0u,
         SSB_INST_WND_CLASS,
-        L"SmoothScrollInBlood Setup",
+        L"BloodScroll Setup",
         style,
         x, y, win_w, win_h,
         NULL, NULL, inst, NULL

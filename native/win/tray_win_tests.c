@@ -36,8 +36,8 @@ static int g_failures = 0;
     } while (0)
 
 static void test_tooltip_and_pause_labels(void) {
-    CHECK(wcscmp(ssb_tray_tooltip_for_state(false), L"SmoothScrollInBlood") == 0);
-    CHECK(wcscmp(ssb_tray_tooltip_for_state(true), L"SmoothScrollInBlood (Paused)") == 0);
+    CHECK(wcscmp(ssb_tray_tooltip_for_state(false), L"BloodScroll") == 0);
+    CHECK(wcscmp(ssb_tray_tooltip_for_state(true), L"BloodScroll (Paused)") == 0);
     CHECK(wcscmp(ssb_tray_pause_menu_label(false), L"Pause") == 0);
     CHECK(wcscmp(ssb_tray_pause_menu_label(true), L"Resume") == 0);
 }
@@ -52,8 +52,8 @@ static void test_quote_path(void) {
     CHECK(!ssb_tray_quote_path(L"C:\\bad\"quote.exe", out, 64u));
     CHECK(!ssb_tray_quote_path(L"C:\\bad\nctrl.exe", out, 64u));
 
-    CHECK(ssb_tray_quote_path(L"C:\\Program Files\\SmoothScroll\\smoothscroll.exe", out, 64u));
-    CHECK(wcscmp(out, L"\"C:\\Program Files\\SmoothScroll\\smoothscroll.exe\"") == 0);
+    CHECK(ssb_tray_quote_path(L"C:\\Program Files\\BloodScroll\\bloodscroll.exe", out, 64u));
+    CHECK(wcscmp(out, L"\"C:\\Program Files\\BloodScroll\\bloodscroll.exe\"") == 0);
 
     /* Exact buffer boundary: len=3 ("a\b") requires 3 + 2 quotes + 1 NUL = 6 chars. */
     wchar_t exact[6];
@@ -67,12 +67,12 @@ static void test_autostart_isolated_registry_round_trip(void) {
     int n = swprintf(
         subkey,
         sizeof(subkey) / sizeof(subkey[0]),
-        L"Software\\SmoothScrollInBlood_Test_%lu",
+        L"Software\\BloodScroll_Test_%lu",
         (unsigned long)GetCurrentProcessId()
     );
     CHECK(n > 0);
     static const wchar_t k_value[] = L"TestAutostart";
-    static const wchar_t k_cmd[] = L"\"C:\\SmoothScrollInBlood\\smoothscroll.exe\"";
+    static const wchar_t k_cmd[] = L"\"C:\\BloodScroll\\bloodscroll.exe\"";
 
     (void)RegDeleteTreeW(HKEY_CURRENT_USER, subkey);
 
@@ -195,7 +195,7 @@ static void test_tray_thread_lifecycle_and_messages(void) {
     CHECK(ssb_tray_start(NULL, 4u, 0u, spy_tray_action_cb, NULL) == SSB_TRAY_ERR_PARAM);
     CHECK(ssb_tray_start(k_bad_utf8, sizeof(k_bad_utf8), 0u, spy_tray_action_cb, NULL) == SSB_TRAY_ERR_PARAM);
 
-    static const char k_cfg[] = "C:\\SmoothScrollInBlood\\config.json";
+    static const char k_cfg[] = "C:\\BloodScroll\\config.json";
     CHECK(ssb_tray_start((const uint8_t *)k_cfg, strlen(k_cfg), 0u, spy_tray_action_cb, NULL) == SSB_TRAY_OK);
     CHECK(ssb_tray_start((const uint8_t *)k_cfg, strlen(k_cfg), 0u, spy_tray_action_cb, NULL) == SSB_TRAY_ERR_INIT);
 

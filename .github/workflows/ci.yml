@@ -151,9 +151,9 @@ jobs:
               return struct.unpack_from("<H", data, opt_off + 68)[0]
 
           checks = [
-              ("build/smoothscroll.exe", 2),
-              ("build/smoothscroll.com", 3),
-              ("build/SmoothScrollInBlood-Setup.exe", 2),
+              ("build/bloodscroll.exe", 2),
+              ("build/bloodscroll.com", 3),
+              ("build/BloodScroll-Setup.exe", 2),
           ]
           for path, expected in checks:
               got = pe_subsystem(path)
@@ -166,21 +166,21 @@ jobs:
         run: |
           set -euo pipefail
           cd build
-          test -f smoothscroll.exe
-          test -f smoothscroll.com
-          test -f SmoothScrollInBlood-Setup.exe
-          sha256sum smoothscroll.exe smoothscroll.com SmoothScrollInBlood-Setup.exe > SHA256SUMS.txt
+          test -f bloodscroll.exe
+          test -f bloodscroll.com
+          test -f BloodScroll-Setup.exe
+          sha256sum bloodscroll.exe bloodscroll.com BloodScroll-Setup.exe > SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt
           cat SHA256SUMS.txt
 
       - name: Upload Windows x64 test artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: smoothscroll-windows-x64
+          name: bloodscroll-windows-x64
           path: |
-            build/smoothscroll.exe
-            build/smoothscroll.com
-            build/SmoothScrollInBlood-Setup.exe
+            build/bloodscroll.exe
+            build/bloodscroll.com
+            build/BloodScroll-Setup.exe
             build/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 14

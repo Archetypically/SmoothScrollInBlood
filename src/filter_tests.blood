@@ -1,4 +1,4 @@
-namespace smoothscroll
+namespace bloodscroll
 
 test "fine delta detection distinguishes coarse notches from touchpads and high-res wheels" {
     assert !is_fine_delta(0)

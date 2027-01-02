@@ -23,8 +23,8 @@
 #include "ssb_settings.h"
 #include "ssb_tray.h"
 
-#define SSB_TRAY_CLASS          L"SmoothScrollInBloodHiddenTray"
-#define SSB_TRAY_TITLE          L"SmoothScrollInBlood"
+#define SSB_TRAY_CLASS          L"BloodScrollHiddenTray"
+#define SSB_TRAY_TITLE          L"BloodScroll"
 #define SSB_TRAY_UID            1u
 #define SSB_TRAY_PATH_MAX       1024u
 
@@ -40,7 +40,7 @@
 #define SSB_MENU_ID_SETTINGS      6
 
 #define SSB_AUTOSTART_SUBKEY    L"Software\\Microsoft\\Windows\\CurrentVersion\\Run"
-#define SSB_AUTOSTART_VALUE     L"SmoothScrollInBlood"
+#define SSB_AUTOSTART_VALUE     L"BloodScroll"
 
 typedef int (WINAPI *ssb_set_preferred_app_mode_fn_t)(int);
 typedef void (WINAPI *ssb_flush_menu_themes_fn_t)(void);
@@ -72,7 +72,7 @@ static UINT  g_tray_icon_dpi = 0u;
 static bool  g_tray_icon_owned = false;
 
 static const wchar_t *ssb_tray_tooltip_for_state(bool paused) {
-    return paused ? L"SmoothScrollInBlood (Paused)" : L"SmoothScrollInBlood";
+    return paused ? L"BloodScroll (Paused)" : L"BloodScroll";
 }
 
 static const wchar_t *ssb_tray_pause_menu_label(bool paused) {

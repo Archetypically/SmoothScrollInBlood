@@ -1,4 +1,4 @@
-namespace smoothscroll
+namespace bloodscroll
 
 test "default config has sensible values and default browser/editor exclusions" {
     let cfg = Config.default()

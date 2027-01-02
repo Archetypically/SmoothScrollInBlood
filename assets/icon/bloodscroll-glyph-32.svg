@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
-  <title>SmoothScrollInBlood (20–32 px tray glyph)</title>
+  <title>BloodScroll (20–32 px tray glyph)</title>
   <defs>
     <linearGradient id="body" x1="0" y1="2" x2="0" y2="30" gradientUnits="userSpaceOnUse">
       <stop offset="0" stop-color="#FFFEFB"/>

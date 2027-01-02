@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Guidance for coding agents working in `SmoothScrollInBlood`.
+Guidance for coding agents working in `BloodScroll`.
 
 ## Toolchain
 

@@ -1,4 +1,4 @@
-namespace smoothscroll
+namespace bloodscroll
 
 test "Observe mode (spike 1) passes every event through and stays idle" {
     let eng = ScrollEngine.new(.Observe, Config.default())

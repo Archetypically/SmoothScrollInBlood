@@ -1,17 +1,17 @@
-/// SmoothScrollInBlood package manifest.
+/// BloodScroll package manifest.
 Package {
-    name: "smoothscroll"
+    name: "bloodscroll"
     version: "0.1.0"
     toolchain: "0.0.26"
-    entry: "smoothscroll.main"
+    entry: "bloodscroll.main"
     src: "src"
     caps: [.Fs, .Env, .Stdio, .Clock, .Scheduler]
     windows: Windows {
-        icon: "assets/icon/smoothscroll.ico"
-        product: "SmoothScrollInBlood"
+        icon: "assets/icon/bloodscroll.ico"
+        product: "BloodScroll"
         description: "Smooth mouse-wheel scrolling utility for Windows"
-        company: "SmoothScrollInBlood"
-        copyright: "Copyright (c) 2026 SmoothScrollInBlood contributors"
+        company: "BloodScroll"
+        copyright: "Copyright (c) 2026 BloodScroll contributors"
     }
     ffi: Ffi {
         symbols: ["ssb_*"]

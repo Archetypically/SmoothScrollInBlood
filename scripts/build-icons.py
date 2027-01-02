@@ -17,9 +17,9 @@ ROOT = Path(__file__).resolve().parent.parent
 ICON_DIR = ROOT / "assets" / "icon"
 OUT_DIR = ICON_DIR / "png"
 
-MASTER = ICON_DIR / "smoothscroll.svg"
-GLYPH_16 = ICON_DIR / "smoothscroll-glyph-16.svg"
-GLYPH_32 = ICON_DIR / "smoothscroll-glyph-32.svg"
+MASTER = ICON_DIR / "bloodscroll.svg"
+GLYPH_16 = ICON_DIR / "bloodscroll-glyph-16.svg"
+GLYPH_32 = ICON_DIR / "bloodscroll-glyph-32.svg"
 
 # Windows tray / small-icon sizes use the flat glyph; larger sizes use the full tile.
 GLYPH_SIZES = {16: GLYPH_16, 20: GLYPH_32, 24: GLYPH_32, 32: GLYPH_32}
@@ -50,7 +50,7 @@ def main() -> int:
 
     ico_frames = [glyphs.get(s) or tiles[s] for s in ICO_SIZES]
     ico_frames[-1].save(
-        ICON_DIR / "smoothscroll.ico",
+        ICON_DIR / "bloodscroll.ico",
         format="ICO",
         sizes=[(s, s) for s in ICO_SIZES],
         append_images=ico_frames[:-1],
@@ -58,7 +58,7 @@ def main() -> int:
 
     icns_frames = [tiles[s] for s in ICNS_SIZES]
     icns_frames[-1].save(
-        ICON_DIR / "smoothscroll.icns",
+        ICON_DIR / "bloodscroll.icns",
         format="ICNS",
         append_images=icns_frames[:-1],
     )

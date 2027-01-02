@@ -1,10 +1,10 @@
-/* Windows console (.com) CLI shim for SmoothScrollInBlood.
+/* Windows console (.com) CLI shim for BloodScroll.
  *
- * smoothscroll.exe is linked with /SUBSYSTEM:WINDOWS so Explorer and Startup
+ * bloodscroll.exe is linked with /SUBSYSTEM:WINDOWS so Explorer and Startup
  * launches never flash a console window. Windows searches .COM before .EXE
- * via PATHEXT, so running `smoothscroll` from cmd.exe, PowerShell, or Git Bash
+ * via PATHEXT, so running `bloodscroll` from cmd.exe, PowerShell, or Git Bash
  * invokes this tiny /SUBSYSTEM:CONSOLE shim, which spawns the sibling
- * smoothscroll.exe with inherited standard handles and forwards its exit code. */
+ * bloodscroll.exe with inherited standard handles and forwards its exit code. */
 #ifndef _WIN32_WINNT
 #define _WIN32_WINNT 0x0A00
 #endif
@@ -39,7 +39,7 @@ static bool ssb_shim_ends_with_com(const wchar_t *path, size_t len) {
            ssb_shim_eq_ascii_ci(path[len - 1u], L'm');
 }
 
-/* Resolves the sibling smoothscroll.exe path from this .com module's path. */
+/* Resolves the sibling bloodscroll.exe path from this .com module's path. */
 static bool ssb_shim_resolve_sibling_exe(const wchar_t *self_path, wchar_t *out, size_t out_cap) {
     if (!self_path || self_path[0] == L'\0' || !out || out_cap < 18u) {
         return false;
@@ -63,7 +63,7 @@ static bool ssb_shim_resolve_sibling_exe(const wchar_t *self_path, wchar_t *out,
             sep = self_path + i;
         }
     }
-    static const wchar_t k_exe[] = L"smoothscroll.exe";
+    static const wchar_t k_exe[] = L"bloodscroll.exe";
     size_t exe_len = wcslen(k_exe);
     size_t prefix_len = sep ? (size_t)(sep - self_path + 1) : 0u;
     if (prefix_len + exe_len + 1u > out_cap) {
@@ -185,14 +185,14 @@ int wmain(void) {
     wchar_t self_path[SSB_SHIM_PATH_CAP];
     DWORD self_len = GetModuleFileNameW(NULL, self_path, SSB_SHIM_PATH_CAP);
     if (self_len == 0u || self_len >= SSB_SHIM_PATH_CAP) {
-        ssb_shim_write_err_ascii("smoothscroll.com: failed to resolve executable path\n");
+        ssb_shim_write_err_ascii("bloodscroll.com: failed to resolve executable path\n");
         return 1;
     }
     self_path[self_len] = L'\0';
 
     wchar_t exe_path[SSB_SHIM_PATH_CAP];
     if (!ssb_shim_resolve_sibling_exe(self_path, exe_path, SSB_SHIM_PATH_CAP)) {
-        ssb_shim_write_err_ascii("smoothscroll.com: failed to resolve sibling smoothscroll.exe\n");
+        ssb_shim_write_err_ascii("bloodscroll.com: failed to resolve sibling bloodscroll.exe\n");
         return 1;
     }
 
@@ -200,12 +200,12 @@ int wmain(void) {
     size_t cmd_cap = wcslen(exe_path) + wcslen(raw_args) + 8u;
     wchar_t *cmdline = (wchar_t *)malloc(cmd_cap * sizeof(wchar_t));
     if (!cmdline) {
-        ssb_shim_write_err_ascii("smoothscroll.com: out of memory\n");
+        ssb_shim_write_err_ascii("bloodscroll.com: out of memory\n");
         return 1;
     }
     if (!ssb_shim_build_cmdline(exe_path, raw_args, cmdline, cmd_cap)) {
         free(cmdline);
-        ssb_shim_write_err_ascii("smoothscroll.com: invalid command line\n");
+        ssb_shim_write_err_ascii("bloodscroll.com: invalid command line\n");
         return 1;
     }
 
@@ -249,7 +249,7 @@ int wmain(void) {
     }
 
     if (!ok) {
-        ssb_shim_write_err_ascii("smoothscroll.com: failed to launch sibling smoothscroll.exe\n");
+        ssb_shim_write_err_ascii("bloodscroll.com: failed to launch sibling bloodscroll.exe\n");
         return 1;
     }
 

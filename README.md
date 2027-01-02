@@ -1,6 +1,6 @@
-<img src="assets/icon/png/icon-128.png" width="128" height="128" alt="SmoothScrollInBlood icon" align="right">
+<img src="assets/icon/png/icon-128.png" width="128" height="128" alt="BloodScroll icon" align="right">
 
-# SmoothScrollInBlood
+# BloodScroll
 
 Smooth mouse-wheel scrolling for Windows, written in [Blood](https://github.com/anomalyco/blood).
 
@@ -36,20 +36,20 @@ task verify
 
 Prebuilt Windows x64 binaries are published on GitHub Releases (and attached to passing CI runs for 14 days):
 
-- **Installer (`SmoothScrollInBlood-<version>-windows-x64-Setup.exe`):** Clean per-user native Windows installer (no UAC required). Installs `smoothscroll.exe` and `smoothscroll.com` to `%LOCALAPPDATA%\Programs\SmoothScrollInBlood`, optionally configures **Start with Windows** and user `PATH`, creates a Start Menu shortcut, and registers cleanly in Windows **Installed Apps** / **Add or Remove Programs**. Supports headless automation via `--silent`, `--dir <path>`, `--no-autostart`, `--no-path`, `--no-launch`, and `--uninstall`.
-- **Portable archive (`SmoothScrollInBlood-<version>-windows-x64-portable.zip`):** Standalone `smoothscroll.exe` (`SUBSYSTEM:WINDOWS`, zero console window flash on Explorer/Startup launch), `smoothscroll.com` (console CLI shim), `README.md`, and `SHA256SUMS.txt`.
+- **Installer (`BloodScroll-<version>-windows-x64-Setup.exe`):** Clean per-user native Windows installer (no UAC required). Installs `bloodscroll.exe` and `bloodscroll.com` to `%LOCALAPPDATA%\Programs\BloodScroll`, optionally configures **Start with Windows** and user `PATH`, creates a Start Menu shortcut, and registers cleanly in Windows **Installed Apps** / **Add or Remove Programs**. Supports headless automation via `--silent`, `--dir <path>`, `--no-autostart`, `--no-path`, `--no-launch`, and `--uninstall`.
+- **Portable archive (`BloodScroll-<version>-windows-x64-portable.zip`):** Standalone `bloodscroll.exe` (`SUBSYSTEM:WINDOWS`, zero console window flash on Explorer/Startup launch), `bloodscroll.com` (console CLI shim), `README.md`, and `SHA256SUMS.txt`.
 
 Verify checksums and run from PowerShell:
 
 ```powershell
 # Compare SHA-256 against SHA256SUMS.txt
-Get-FileHash .\smoothscroll.exe -Algorithm SHA256
+Get-FileHash .\bloodscroll.exe -Algorithm SHA256
 Get-Content .\SHA256SUMS.txt
 
-# CLI flags print to your terminal via smoothscroll.com (Windows PATHEXT prefers .com over .exe)
-.\smoothscroll --version
-.\smoothscroll --dump-config
-.\smoothscroll --mode observe
+# CLI flags print to your terminal via bloodscroll.com (Windows PATHEXT prefers .com over .exe)
+.\bloodscroll --version
+.\bloodscroll --dump-config
+.\bloodscroll --mode observe
 ```
 
 ## Task Reference
@@ -63,10 +63,10 @@ Get-Content .\SHA256SUMS.txt
 | `task test` | Run unit, property, engine, and C-callback tests |
 | `task test:verbose` | Run tests with `--show-output` |
 | `task test:win-native` | Compile and run headless Win32 C unit tests for hook, tray, CLI shim, and installer (Windows) |
-| `task build` | Build release binary to `build/smoothscroll` (plus `build/smoothscroll.com` on Windows) |
-| `task build:dev` | Build dev binary to `build/smoothscroll` (plus `build/smoothscroll.com` on Windows) |
-| `task build:com` | Build Windows `.com` console CLI shim to `build/smoothscroll.com` (Windows) |
-| `task build:installer` | Build single-file native installer `build/SmoothScrollInBlood-Setup.exe` (Windows) |
+| `task build` | Build release binary to `build/bloodscroll` (plus `build/bloodscroll.com` on Windows) |
+| `task build:dev` | Build dev binary to `build/bloodscroll` (plus `build/bloodscroll.com` on Windows) |
+| `task build:com` | Build Windows `.com` console CLI shim to `build/bloodscroll.com` (Windows) |
+| `task build:installer` | Build single-file native installer `build/BloodScroll-Setup.exe` (Windows) |
 | `task smoke:installer` | Run end-to-end silent install and uninstall smoke test (Windows) |
 | `task emit-win-ir` | Emit `x86_64-pc-windows-msvc` LLVM IR to `build/win-ir` |
 | `task verify` | Run `check`, `lint`, `test`, `test:win-native` (Windows), `build`, smoke checks, installer smoke (Windows), and `emit-win-ir` (non-Windows) |
@@ -81,23 +81,23 @@ On Linux and macOS, live hooking is unsupported (`spike:1`/`2`/`3` exit cleanly 
 
 ## System Tray (Windows)
 
-In live mode on Windows, SmoothScrollInBlood adds a notification-area (system tray) icon backed by a dedicated message thread and a hidden top-level window so `LowLevelMouseProc` stays non-blocking and the icon recovers automatically on Explorer restarts (`TaskbarCreated`).
+In live mode on Windows, BloodScroll adds a notification-area (system tray) icon backed by a dedicated message thread and a hidden top-level window so `LowLevelMouseProc` stays non-blocking and the icon recovers automatically on Explorer restarts (`TaskbarCreated`).
 
 Context menu actions:
 - **Pause / Resume** — toggles runtime pause state and updates the menu label and tooltip
 - **Reload Config** — reloads the active `config.json` immediately
 - **Open Config** — opens the active `config.json` in the default handler (falling back to `notepad.exe`)
-- **Start with Windows** — toggles `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\SmoothScrollInBlood`
+- **Start with Windows** — toggles `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\BloodScroll`
 - **Quit** — cleanly removes the tray icon and releases the wheel hook and single-instance mutex
 
 Pass `--no-tray` to run without creating a system tray icon.
 
 ## Configuration
 
-When `--config` is omitted, SmoothScrollInBlood resolves a default JSON config path:
+When `--config` is omitted, BloodScroll resolves a default JSON config path:
 
-- **Windows:** `%APPDATA%\SmoothScrollInBlood\config.json`
-- **Linux / macOS:** `$XDG_CONFIG_HOME/smoothscroll/config.json` (falling back to `$HOME/.config/smoothscroll/config.json`)
+- **Windows:** `%APPDATA%\BloodScroll\config.json`
+- **Linux / macOS:** `$XDG_CONFIG_HOME/bloodscroll/config.json` (falling back to `$HOME/.config/bloodscroll/config.json`)
 
 On first run in live hook mode, missing parent directories and a pretty-printed default `config.json` are created automatically. Pass `--config path/to/config.json` to override the default path. Inspection flags (`--version`, `--help`, `--dump-config`, and `--motion-trace`) never create directories or write files to disk.
 
@@ -160,8 +160,8 @@ Example `config.json`:
 | `native/win/tray_win.c` | Windows `Shell_NotifyIconW` notification-area icon, context menu, and autostart helper |
 | `native/win/hook_win_tests.c` | Standalone headless Win32 C unit tests for `hook_win.c` |
 | `native/win/tray_win_tests.c` | Standalone headless Win32 C unit tests for `tray_win.c` |
-| `native/win/cli_shim_win.c` | Windows `.com` console CLI shim forwarding stdio/exit codes to `smoothscroll.exe` |
-| `native/win/installer_win.c` | Single-file native Windows installer & uninstaller (`SmoothScrollInBlood-Setup.exe`) |
+| `native/win/cli_shim_win.c` | Windows `.com` console CLI shim forwarding stdio/exit codes to `bloodscroll.exe` |
+| `native/win/installer_win.c` | Single-file native Windows installer & uninstaller (`BloodScroll-Setup.exe`) |
 | `native/stub/hook_stub.c` | Non-Windows stub implementation for the wheel hook |
 | `native/stub/tray_stub.c` | Non-Windows stub implementation for the system tray |
 | `native/common/test_driver.c` | Cross-platform scripted C->Blood callback test driver |

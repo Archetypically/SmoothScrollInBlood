@@ -1,5 +1,5 @@
 /// Configuration types, defaults, JSON serialization, and bounds sanitization.
-namespace smoothscroll
+namespace bloodscroll
 
 pub const DEFAULT_STEP_SIZE: i32 = 120
 pub const DEFAULT_ANIMATION_MS: u32 = 160

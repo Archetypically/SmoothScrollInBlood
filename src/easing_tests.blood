@@ -1,4 +1,4 @@
-namespace smoothscroll
+namespace bloodscroll
 
 priv fn check_curve(curve: EasingCurve) {
     assert evaluate_easing(curve, -0.5) == 0.0

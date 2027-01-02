@@ -1,4 +1,4 @@
-# SmoothScrollInBlood
+# BloodScroll
 
 SmoothScroll for Windows, written in [Blood](https://github.com/anomalyco/blood).
 

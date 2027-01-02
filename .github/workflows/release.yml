@@ -59,7 +59,7 @@ jobs:
           ver="${tag#v}"
           printf 'RELEASE_TAG=%s\n' "$tag" >> "$GITHUB_ENV"
           printf 'RELEASE_VERSION=%s\n' "$ver" >> "$GITHUB_ENV"
-          echo "Packaging SmoothScrollInBlood ${tag} (${ver})"
+          echo "Packaging BloodScroll ${tag} (${ver})"
 
       - name: Locate LLVM clang, lld-link, and llvm-rc
         run: |
@@ -126,22 +126,22 @@ jobs:
       - name: Stage portable zip, installer, and SHA-256 checksums
         run: |
           set -euo pipefail
-          stage="build/release-stage/SmoothScrollInBlood-${RELEASE_VERSION}-windows-x64"
+          stage="build/release-stage/BloodScroll-${RELEASE_VERSION}-windows-x64"
           out_dir="build/release-assets"
           rm -rf build/release-stage "$out_dir"
           mkdir -p "$stage" "$out_dir"
 
-          cp build/smoothscroll.exe "$stage/smoothscroll.exe"
-          cp build/smoothscroll.com "$stage/smoothscroll.com"
+          cp build/bloodscroll.exe "$stage/bloodscroll.exe"
+          cp build/bloodscroll.com "$stage/bloodscroll.com"
           cp README.md "$stage/README.md"
           (
             cd "$stage"
-            sha256sum smoothscroll.exe smoothscroll.com README.md > SHA256SUMS.txt
+            sha256sum bloodscroll.exe bloodscroll.com README.md > SHA256SUMS.txt
             sha256sum -c SHA256SUMS.txt
           )
 
-          zip_name="SmoothScrollInBlood-${RELEASE_VERSION}-windows-x64-portable.zip"
-          setup_name="SmoothScrollInBlood-${RELEASE_VERSION}-windows-x64-Setup.exe"
+          zip_name="BloodScroll-${RELEASE_VERSION}-windows-x64-portable.zip"
+          setup_name="BloodScroll-${RELEASE_VERSION}-windows-x64-Setup.exe"
 
           python3 - "$stage" "$out_dir/$zip_name" <<'PY'
           import os, sys, zipfile
@@ -154,7 +154,7 @@ jobs:
                       zf.write(full, rel)
           PY
 
-          cp build/SmoothScrollInBlood-Setup.exe "$out_dir/$setup_name"
+          cp build/BloodScroll-Setup.exe "$out_dir/$setup_name"
           (
             cd "$out_dir"
             sha256sum "$zip_name" "$setup_name" > SHA256SUMS.txt
@@ -165,7 +165,7 @@ jobs:
       - name: Upload release artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: smoothscroll-release-${{ env.RELEASE_TAG }}
+          name: bloodscroll-release-${{ env.RELEASE_TAG }}
           path: build/release-assets/*
           if-no-files-found: error
           retention-days: 30
@@ -177,14 +177,14 @@ jobs:
         run: |
           set -euo pipefail
           out_dir="build/release-assets"
-          zip_path="$out_dir/SmoothScrollInBlood-${RELEASE_VERSION}-windows-x64-portable.zip"
-          setup_path="$out_dir/SmoothScrollInBlood-${RELEASE_VERSION}-windows-x64-Setup.exe"
+          zip_path="$out_dir/BloodScroll-${RELEASE_VERSION}-windows-x64-portable.zip"
+          setup_path="$out_dir/BloodScroll-${RELEASE_VERSION}-windows-x64-Setup.exe"
           sums_path="$out_dir/SHA256SUMS.txt"
 
           if gh release view "${RELEASE_TAG}" >/dev/null 2>&1; then
             gh release upload "${RELEASE_TAG}" "$zip_path" "$setup_path" "$sums_path" --clobber
           else
             gh release create "${RELEASE_TAG}" "$zip_path" "$setup_path" "$sums_path" \
-              --title "SmoothScrollInBlood ${RELEASE_TAG}" \
+              --title "BloodScroll ${RELEASE_TAG}" \
               --generate-notes
           fi
